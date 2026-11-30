@@ -109,6 +109,47 @@ test("pre-cut labels stop at the gap; a continuous roll feeds and has a free len
 	assert.deepEqual(page.errors, []);
 });
 
+test("a cable label prints its design twice, the copy turned, and its tail can be swapped", async () => {
+	const page = await env.open();
+	await page.select("#labelPreset", "109x12.5-cable");
+	const { label, elements } = (await appState(page)).doc;
+	assert.deepEqual(label.cable, { tailMm: 35, tailHeightMm: 6, tail: "left" });
+	assert.equal(elements[0].x, 36, "the text fills the half next to the tail");
+	assert.ok(await page.$("#paper.cable .layer.cable .copy"), "the copied half is marked");
+	assert.equal(await page.$eval("#cableTail", (e) => e.hidden), false);
+	assert.match(await page.$eval("#labelChipText", (e) => e.textContent), /Cable flag 109 × 12\.5/);
+
+	// The preview is what prints: the far half is the near one turned round.
+	const turned = () =>
+		page.evaluate(() => {
+			const c = /** @type {HTMLCanvasElement} */ (document.querySelector("#labelCanvas"));
+			const { width, height } = c;
+			const d = c.getContext("2d").getImageData(0, 0, width, height).data;
+			const black = (x, y) => d[(y * width + x) * 4] === 0;
+			let ink = 0;
+			let differ = 0;
+			for (let y = 0; y < height; y++)
+				for (let x = 0; x < 296; x++) {
+					ink += +black(280 + x, y);
+					differ += +(black(280 + x, y) !== black(576 + 295 - x, height - 1 - y));
+				}
+			return { width, ink, differ };
+		});
+	await page.waitForFunction(() => document.querySelector("#labelCanvas").width === 872);
+	const before = await turned();
+	assert.ok(before.ink > 100, "the face has text on it");
+	assert.equal(before.differ, 0);
+
+	await printVirtual(page);
+	assert.match(await page.$eval("#tape .printed .hint", (e) => e.textContent), /×592 dots/);
+
+	await clickInMenu(page, '#cableTail [data-tail="right"]');
+	const after = (await appState(page)).doc;
+	assert.equal(after.label.cable.tail, "right");
+	assert.equal(after.elements[0].x, 38, "the design moved with the face");
+	assert.deepEqual(page.errors, []);
+});
+
 test("the continuous feed can be overridden, and a model change restores its default", async () => {
 	const page = await env.open();
 	const feed = () =>

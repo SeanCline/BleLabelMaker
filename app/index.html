@@ -307,6 +307,17 @@
 									</span>
 								</span>
 							</div>
+							<div id="cableTail" class="prop-row" hidden>
+								<span
+									id="cableTailLabel"
+									title="Which end of the label the tail is at, as it comes out of the printer"
+									>Tail</span
+								>
+								<span class="segmented fill" role="group" aria-labelledby="cableTailLabel">
+									<button data-tail="left" title="The tail is at the left end">Left</button>
+									<button data-tail="right" title="The tail is at the right end">Right</button>
+								</span>
+							</div>
 							<div id="customSize" class="prop-row" hidden>
 								<span>Custom</span>
 								<span class="with-unit">
@@ -405,7 +416,9 @@
 							<canvas class="ruler top" id="rulerTop" aria-hidden="true" hidden></canvas>
 							<canvas class="ruler left" id="rulerLeft" aria-hidden="true" hidden></canvas>
 							<div class="paper" id="paper">
-								<canvas id="labelCanvas" role="img" aria-label="Label preview"></canvas>
+								<div class="outline">
+									<canvas id="labelCanvas" role="img" aria-label="Label preview"></canvas>
+								</div>
 								<div
 									class="overlay"
 									id="overlay"

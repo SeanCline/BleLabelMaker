@@ -32,5 +32,5 @@ export const describeElement = (e) => {
 export const describeLabel = (doc) => {
 	const { widthMm, heightMm, continuous } = doc.label;
 	const parts = doc.elements.map(describeElement);
-	return `Label preview, ${widthMm} by ${heightMm} mm${continuous ? " continuous" : ""}${parts.length ? `: ${parts.join("; ")}` : ", empty"}`;
+	return `Label preview, ${widthMm} by ${heightMm} mm${continuous ? " continuous" : ""}${doc.label.cable ? ` cable flag, tail on the ${doc.label.cable.tail}, the flag's far half a copy of the near one` : ""}${parts.length ? `: ${parts.join("; ")}` : ", empty"}`;
 };

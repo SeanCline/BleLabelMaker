@@ -25,6 +25,8 @@ const onPrinterStatus = (_status, event) => {
 	if (event.type === "paper" && event.present === false)
 		toast("The printer is out of labels.", { error: true });
 	if (event.type === "cover" && event.open) toast("The printer's cover is open.", { error: true });
+	if (event.type === "cancelled")
+		toast("The printer cancelled the print without printing it.", { error: true });
 	renderPrinterStatus();
 };
 /** When a printer connects, its name may say it is a different model from the selected one. */

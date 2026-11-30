@@ -12,7 +12,9 @@ export const snapTargets = (label, area, others) => {
 	const xs = [
 		{ pos: 0, kind: "edge" },
 		{ pos: label.widthMm, kind: "edge" },
-		{ pos: label.widthMm / 2, kind: "center" },
+		// The printable area's centre, which is the label's, except on a cable label, where
+		// it's the middle of the half being designed.
+		{ pos: round(area.x + area.w / 2, 3), kind: "center" },
 		{ pos: area.x, kind: "margin" },
 		{ pos: area.x + area.w, kind: "margin" },
 	];

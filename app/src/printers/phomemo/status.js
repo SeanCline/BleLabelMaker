@@ -17,7 +17,7 @@
  */
 const BATTERY_CODES = { 0xa1: 10, 0xa2: 5, 0xa3: 3, 0xa4: null };
 // Value bytes after each known type byte.
-const SIZES = { 0x03: 1, 0x04: 1, 0x05: 1, 0x06: 1, 0x07: 3, 0x09: 1, 0x0f: 1 };
+const SIZES = { 0x03: 1, 0x04: 1, 0x05: 1, 0x06: 1, 0x07: 3, 0x09: 1, 0x0b: 1, 0x0f: 1 };
 
 export class StatusParser {
 	/** @param {(event: {type: string, [detail: string]: any}) => void} onEvent */
@@ -91,6 +91,10 @@ const decode = (type, [v, ...rest]) => {
 			return { type: "firmware", version: [v, ...rest].join(".") };
 		case 0x09:
 			return { type: "autoPowerOff", minutes: v * 5 };
+		// The printer dropped the job it was given (Print Master's onCancel). It sends this
+		// straight back, before printing anything, when it won't print what it was sent.
+		case 0x0b:
+			return v === 0xb8 ? { type: "cancelled" } : null;
 		case 0x0f:
 			return v === 0x0c ? { type: "printed" } : null;
 		default:
@@ -106,6 +110,7 @@ export const statusRecord = {
 	paper: (present) => Uint8Array.of(0x1a, 0x06, present ? 0x89 : 0x88),
 	firmware: (a, b, c) => Uint8Array.of(0x1a, 0x07, a, b, c),
 	printed: () => Uint8Array.of(0x1a, 0x0f, 0x0c),
+	cancelled: () => Uint8Array.of(0x1a, 0x0b, 0xb8),
 	autoPowerOff: (minutes) => Uint8Array.of(0x1a, 0x09, Math.round(minutes / 5)),
 };
 

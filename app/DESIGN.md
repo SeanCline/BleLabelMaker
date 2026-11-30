@@ -225,6 +225,20 @@ different lists.
   `render.js`). The editor applies it after each redraw, inside the undo step
   of the edit that caused it, and printing applies it per label, so batch rows
   can differ in length.
+- `label.cable` (pre-cut only, present only on a cable label) is
+  `{ tailMm, tailHeightMm, tail: "left"|"right" }`: a tail at one end that
+  wraps round the cable (`tailHeightMm` high, centred), and a flag, the rest,
+  that folds in half. The half next to the tail is designed: the printable area
+  is that half inside the margins, so new text fills it and templates go there.
+  `renderLabel` then copies it, dot for dot and turned half a turn, onto the far
+  half, over anything there, so after the fold both sides read the same way up.
+  This is what Phomemo's own app does: its templates carry
+  `cableInfo { tailLength, tailDirection, isMirror }`, and its editor gives
+  every element a copy turned 180° about the flag's centre. Moving the tail to
+  the other end (`withCableTail`) takes the face and the tail's contents with it.
+  A print sends only the flag (`cableFlag` in `render.js`), so nothing on the
+  tail prints: a D30 cancelled the whole label at once (`1A 0B B8`), and the
+  guess being tested is that it takes the narrow tail for a gap.
 - A text element's `text` is a string, or, when part of it is formatted, a
   list of runs: each a string in the box's own style, or a
   `[style, string]` pair whose style (`fontWeight`, `italic`, `underline`)

@@ -31,6 +31,7 @@ test("decodes every D30 status record", () => {
 		statusRecord.paper(true),
 		statusRecord.firmware(1, 4, 2),
 		statusRecord.printed(),
+		statusRecord.cancelled(),
 	);
 	assert.deepEqual(events, [
 		{ type: "battery", percent: 87 },
@@ -41,6 +42,7 @@ test("decodes every D30 status record", () => {
 		{ type: "paper", present: true },
 		{ type: "firmware", version: "1.4.2" },
 		{ type: "printed" },
+		{ type: "cancelled" },
 	]);
 });
 

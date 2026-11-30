@@ -2,7 +2,7 @@
 // render and encode each label, send, and say what came of it. The page decides what to ask
 // and what to tell; anything else that prints (a script, a test) can use this as it is.
 import { planLabels, rasterize, sentPart } from "./printjob.js";
-import { renderLabel, withAutoLength } from "./render.js";
+import { cableFlag, renderLabel, withAutoLength } from "./render.js";
 import { ensureFontsFor } from "./text/fonts.js";
 import { PartialPrintError } from "./transport.js";
 import { dotScale } from "./units.js";
@@ -35,7 +35,13 @@ const renderForPrint = async (doc, dots) => {
 	await ensureFontsFor(doc);
 	const canvas = document.createElement("canvas");
 	await renderLabel(withAutoLength(doc, dots), canvas, { dots });
-	return canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
+	const flag = cableFlag(doc.label, dots);
+	// A cable label sends only its flag. A printer cancelled the whole 109 mm label at once;
+	// the guess being tested is that its gap sensor takes the narrow tail for a gap, so it
+	// thinks the label is the flag and refuses a longer picture.
+	return flag
+		? canvas.getContext("2d").getImageData(flag.x, 0, flag.w, canvas.height)
+		: canvas.getContext("2d").getImageData(0, 0, canvas.width, canvas.height);
 };
 
 /**

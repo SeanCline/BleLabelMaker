@@ -30,7 +30,7 @@ test("serial port: connect, status, and a print that decodes to the preview", as
 	// It's a D30, so only its 12 mm sizes are offered.
 	const sizes = await page.$$eval("#labelPreset option", (o) => o.map((x) => x.textContent));
 	assert.ok(
-		sizes.every((t) => /× 12 mm|Continuous|Custom/.test(t)),
+		sizes.every((t) => /× 12 mm|Cable|Continuous|Custom/.test(t)),
 		sizes.join(", "),
 	);
 

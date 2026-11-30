@@ -40,11 +40,10 @@ const across = (turn, width, height) => (turn % 180 ? height : width);
 /**
  * The part of a label the print head can reach: a label taller than the head (a 14 mm roll
  * on a 12 mm head) prints its middle, the way the roll sits centred on the head.
- * @template {{width: number, height: number, data: Uint8ClampedArray}} I
- * @param {I} image
+ * @param {{width: number, height: number, data: Uint8ClampedArray}} image
  * @param {number} headDots
  * @param {Turn} [turn] which of the label's sides spans the head
- * @returns {I}
+ * @returns {{width: number, height: number, data: Uint8ClampedArray}}
  */
 export const centreOnHead = (image, headDots, turn = 90) => {
 	const { width, height } = image;
@@ -53,7 +52,9 @@ export const centreOnHead = (image, headDots, turn = 90) => {
 		const top = Math.floor((height - headDots) / 2);
 		const rowBytes = width * 4;
 		const data = image.data.slice(top * rowBytes, (top + headDots) * rowBytes);
-		return { ...image, height: headDots, data };
+		// Not a spread: a browser's ImageData keeps width and height as getters, which a spread
+		// leaves behind.
+		return { width, height: headDots, data };
 	}
 	const left = Math.floor((width - headDots) / 2);
 	const data = new Uint8ClampedArray(headDots * height * 4);
@@ -61,7 +62,7 @@ export const centreOnHead = (image, headDots, turn = 90) => {
 		const from = (y * width + left) * 4;
 		data.set(image.data.subarray(from, from + headDots * 4), y * headDots * 4);
 	}
-	return { ...image, width: headDots, data };
+	return { width: headDots, height, data };
 };
 
 /**

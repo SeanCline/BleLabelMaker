@@ -15,7 +15,7 @@ const renderList = () => {
 	const label = state.doc.label;
 	$("#newLabelSize").textContent = label.continuous
 		? `${label.heightMm} mm continuous tape`
-		: `${label.widthMm} × ${label.heightMm} mm labels`;
+		: `${label.widthMm} × ${label.heightMm} mm ${label.cable ? "cable flags" : "labels"}`;
 	const jobs = TEMPLATES.map((t) => {
 		const thumb = el("canvas", { className: "thumb" });
 		const item = el(

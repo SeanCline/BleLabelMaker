@@ -11,7 +11,7 @@ import { MODELS as PHOMEMO } from "./phomemo/models.js";
  * @typedef {{type: "battery", percent: number | null} | {type: "charging", charging: boolean}
  *   | {type: "paper", present: boolean} | {type: "cover", open: boolean}
  *   | {type: "firmware", version: string} | {type: "autoPowerOff", minutes: number}
- *   | {type: "printed"} | {type: string, [detail: string]: any}} StatusEvent
+ *   | {type: "printed"} | {type: "cancelled"} | {type: string, [detail: string]: any}} StatusEvent
  */
 
 /**
@@ -80,7 +80,8 @@ import { MODELS as PHOMEMO } from "./phomemo/models.js";
  * @property {number} feedLines dot lines fed after a continuous label, 0 for none; the
  *   default for the Advanced setting, which can override it
  * @property {"each"|"last"} [feedAfter] which continuous copies get that feed
- * @property {{widthMm: number, heightMm: number}[]} presets pre-cut label sizes
+ * @property {{widthMm: number, heightMm: number, cable?: import("../model.js").Cable}[]} presets
+ *   pre-cut label sizes
  * @property {number} continuousHeightMm height of its continuous rolls
  * @property {boolean} tested printed with this app on the real printer
  */

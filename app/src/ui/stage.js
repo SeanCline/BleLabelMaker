@@ -1,7 +1,7 @@
 // The label's overlay: the printable-area guide and a box over each element, and what the
 // pointer does there: select, box-select, move, resize, pan and pinch-zoom a picture. The
 // preview under it is canvas.js.
-import { LIMITS, printableArea, boundsOf } from "../model.js";
+import { LIMITS, printableArea, boundsOf, cableParts } from "../model.js";
 import { localSize, quarterOf, QUARTER } from "../render.js";
 import { pictureFrame, pictureSize } from "../painters/image.js";
 import { clamp, round } from "../units.js";
@@ -44,7 +44,110 @@ let activeGuides = []; // the snap lines shown while dragging
 const guideEl = el("div", { className: "guide", title: "Printable area" });
 const snapLayer = el("div", { className: "layer" });
 const boxLayer = el("div", { className: "layer boxes" });
-overlay.append(guideEl, snapLayer, boxLayer);
+// A cable label's shape: its preview is clipped to the die-cut outline, so the stage shows
+// round the narrow tail, and the half that prints a copy is greyed, with the fold between.
+const cableLayer = el("div", { className: "layer cable" });
+overlay.append(cableLayer, guideEl, snapLayer, boxLayer);
+const SVG = "http://www.w3.org/2000/svg";
+const cableOutline = document.createElementNS(SVG, "path");
+{
+	const svg = document.createElementNS(SVG, "svg");
+	const clip = document.createElementNS(SVG, "clipPath");
+	clip.id = "cableClip";
+	// In fractions of the preview's box, so it follows the zoom without being redrawn.
+	clip.setAttribute("clipPathUnits", "objectBoundingBox");
+	svg.setAttribute("aria-hidden", "true");
+	svg.classList.add("defs");
+	clip.append(cableOutline);
+	svg.append(clip);
+	document.body.append(svg);
+}
+// Die-cut corners, as on other labels (8 dots), and a smaller round where the tail meets
+// the flag.
+const CORNER_MM = 1;
+const INNER_CORNER_MM = 0.5;
+
+/**
+ * A closed outline through `points` ([x, y, radius] in mm), each corner rounded, as a path
+ * in fractions of the label's width and height.
+ * @param {number[][]} points
+ * @param {{widthMm: number, heightMm: number}} label
+ */
+const roundedOutline = (points, { widthMm, heightMm }) => {
+	/** @param {number[]} p */
+	const xy = ([x, y]) => `${x / widthMm} ${y / heightMm}`;
+	const toward = (p, q, r) => {
+		const len = Math.hypot(q[0] - p[0], q[1] - p[1]);
+		const t = Math.min(r, len / 2) / len;
+		return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t];
+	};
+	return (
+		points
+			.map((p, i) => {
+				const before = points.at(i - 1);
+				const after = points[(i + 1) % points.length];
+				const [, , r] = p;
+				return `${i ? "L" : "M"}${xy(toward(p, before, r))}Q${xy(p)} ${xy(toward(p, after, r))}`;
+			})
+			.join("") + "Z"
+	);
+};
+
+const renderCable = (label) => {
+	const parts = cableParts(label);
+	paper.classList.toggle("cable", !!parts);
+	if (!parts) {
+		cableLayer.replaceChildren();
+		return;
+	}
+	const { tail, copy } = parts;
+	const { widthMm: w, heightMm: h } = label;
+	const gap = (h - label.cable.tailHeightMm) / 2;
+	const left = label.cable.tail === "left";
+	const R = CORNER_MM;
+	const r = INNER_CORNER_MM;
+	// Clockwise round the outline; the flag's corners are the die-cut's, where the tail meets
+	// the flag is a smaller round.
+	const joint = left ? tail.w : tail.x;
+	const points = left
+		? [
+				[joint, 0, R],
+				[w, 0, R],
+				[w, h, R],
+				[joint, h, R],
+				[joint, h - gap, r],
+				[0, h - gap, R],
+				[0, gap, R],
+				[joint, gap, r],
+			]
+		: [
+				[0, 0, R],
+				[joint, 0, R],
+				[joint, gap, r],
+				[w, gap, R],
+				[w, h - gap, R],
+				[joint, h - gap, r],
+				[joint, h, R],
+				[0, h, R],
+			];
+	cableOutline.setAttribute("d", roundedOutline(points, label));
+	const fold = left ? copy.x : copy.x + copy.w;
+	// The copy is at the flag's far end, so its outer corners are the label's.
+	const rx = `${(R / copy.w) * 100}%`;
+	const ry = `${(R / h) * 100}%`;
+	const radius = left ? `0 ${rx} ${rx} 0 / 0 ${ry} ${ry} 0` : `${rx} 0 0 ${rx} / ${ry} 0 0 ${ry}`;
+	cableLayer.replaceChildren(
+		el(
+			"div",
+			{
+				className: "copy",
+				style: { ...placeStyle({ y: 0, h, ...copy }, label), borderRadius: radius },
+			},
+			el("span", {}, "Copy"),
+		),
+		el("div", { className: "fold", style: { left: pct(fold, w) } }),
+	);
+};
 const boxEls = new Map();
 
 /**
@@ -100,6 +203,7 @@ const syncBox = (e, label) => {
 const renderOverlay = () => {
 	const label = state.doc.label;
 	paper.classList.toggle("continuous", label.continuous);
+	renderCable(label);
 	Object.assign(guideEl.style, placeStyle(printableArea(label), label));
 
 	snapLayer.replaceChildren(

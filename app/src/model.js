@@ -6,8 +6,16 @@ import { mapText, normalize } from "./text/richtext.js";
 
 /**
  * The document model, as saved in .label files (see DESIGN.md). Units are mm and pt.
- * @typedef {{widthMm: number, heightMm: number, continuous: boolean, autoLength?: boolean}} Label
+ * @typedef {{widthMm: number, heightMm: number, continuous: boolean, autoLength?: boolean,
+ *   cable?: Cable}} Label
  *   autoLength (continuous only, and only present when set): the length follows the content
+ *   cable (pre-cut only, and only present when set): a cable flag label, see Cable
+ * @typedef {{tailMm: number, tailHeightMm: number, tail: "left"|"right"}} Cable A flag label for
+ *   a cable: a narrow tail at one end wraps round the cable, and the rest, the flag, folds in
+ *   half so its two halves stick back to back. The half next to the tail is designed; the far
+ *   half prints the same design turned half a turn about the flag's centre, as the vendor's own
+ *   app does, so after the fold each side reads the same way up. tailHeightMm is the tail's
+ *   height, centred on the label's.
  * @typedef {{id: string, x: number, y: number, w: number, h: number}} Rect
  * @typedef {Rect & {rotation: 0|90|180|270}} Box
  * @typedef {Box & {type: "text", text: import("./text/richtext.js").RichText, fontFamily: string,
@@ -71,13 +79,67 @@ export const FIRST_LINE_SCALES = [1, 1.5, 2];
 // contain: the whole picture, letterboxed; cover: fills the box, cropping what sticks out.
 export const IMAGE_FITS = ["contain", "cover", "stretch"];
 
-/** @param {{widthMm: number, heightMm: number}} label */
-export const printableArea = (label) => ({
-	x: MARGIN.x,
-	y: MARGIN.y,
-	w: round(label.widthMm - MARGIN.x * 2),
-	h: round(label.heightMm - MARGIN.y * 2),
-});
+export const CABLE_TAILS = ["left", "right"];
+
+/**
+ * A cable label's parts along its length, in mm from its left edge: the tail, the half of the
+ * flag that's designed (`face`), and the half that prints its copy. Null for other labels.
+ * @param {{widthMm: number, cable?: Cable}} label
+ */
+export const cableParts = (label) => {
+	const c = label.cable;
+	if (!c) return null;
+	const half = (label.widthMm - c.tailMm) / 2;
+	const left = c.tail === "left";
+	const flagX = left ? c.tailMm : 0;
+	return {
+		tail: { x: left ? 0 : label.widthMm - c.tailMm, w: c.tailMm },
+		face: { x: left ? flagX : flagX + half, w: half },
+		copy: { x: left ? flagX + half : flagX, w: half },
+	};
+};
+
+/**
+ * The document with its cable label's tail at the other end. What's on the face and the tail
+ * moves with them, so the design reads the same.
+ * @param {Doc} doc on a cable label
+ * @param {"left"|"right"} tail
+ * @returns {Doc}
+ */
+export const withCableTail = (doc, tail) => {
+	const label = { ...doc.label, cable: { ...doc.label.cable, tail } };
+	const was = cableParts(doc.label);
+	const now = cableParts(label);
+	const inTail = (e) => {
+		const cx = e.x + e.w / 2;
+		return cx >= was.tail.x && cx <= was.tail.x + was.tail.w;
+	};
+	return resizeLabel(
+		{
+			label: doc.label,
+			elements: doc.elements.map((e) => ({
+				...e,
+				x: round(e.x + (inTail(e) ? now.tail.x - was.tail.x : now.face.x - was.face.x), 3),
+			})),
+		},
+		label,
+	);
+};
+
+/**
+ * Where things are meant to go: the label inside its unprintable edge, or on a cable label,
+ * the half of the flag that's designed, kept clear of the fold by the same margin.
+ * @param {{widthMm: number, heightMm: number, cable?: Cable}} label
+ */
+export const printableArea = (label) => {
+	const face = cableParts(label)?.face ?? { x: 0, w: label.widthMm };
+	return {
+		x: round(face.x + MARGIN.x),
+		y: MARGIN.y,
+		w: round(face.w - MARGIN.x * 2),
+		h: round(label.heightMm - MARGIN.y * 2),
+	};
+};
 
 let idCounter = 0;
 const newId = (doc) => {

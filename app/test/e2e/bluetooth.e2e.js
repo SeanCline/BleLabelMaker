@@ -81,7 +81,7 @@ test("connect: picker filters for the D30, status arrives over notifications", a
 	// …but the printer that connects names itself D30, which only takes 12 mm labels.
 	assert.equal(await page.$eval("#setPrinter", (s) => s.value), "d30");
 	assert.ok(
-		(await sizes()).every((t) => /× 12 mm|Continuous|Custom/.test(t)),
+		(await sizes()).every((t) => /× 12 mm|Cable|Continuous|Custom/.test(t)),
 		(await sizes()).join(", "),
 	);
 	const opts = await fake(page, "f.requestOptions");

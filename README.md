@@ -39,18 +39,18 @@ your device.
 
 <!-- generated:printers -->
 
-| Label maker     | Labels                                  | Status                 |
-| --------------- | --------------------------------------- | ---------------------- |
-| Phomemo D30     | 12 mm pre-cut; 12 mm continuous         | Tested                 |
-| Phomemo D10     | 12 mm pre-cut; 12 mm continuous         | Untested (should work) |
-| Phomemo D20     | 12 mm pre-cut; 12 mm continuous         | Untested (should work) |
-| Phomemo D30 Pro | 12 mm pre-cut; 12 mm continuous         | Untested (should work) |
-| Phomemo D30s    | 12 mm pre-cut; 12 mm continuous         | Untested (should work) |
-| Phomemo D35     | 12 mm pre-cut; 12 mm continuous         | Untested (should work) |
-| Phomemo Q30     | 12 mm pre-cut; 12 mm continuous         | Untested (should work) |
-| Phomemo V30D    | 12 mm pre-cut; 12 mm continuous         | Untested (should work) |
-| Phomemo A30     | 12, 14, 15 mm pre-cut; 12 mm continuous | Untested (should work) |
-| Phomemo P15     | 12, 14, 15 mm pre-cut; 12 mm continuous | Untested (should work) |
+| Label maker     | Labels                                               | Status                 |
+| --------------- | ---------------------------------------------------- | ---------------------- |
+| Phomemo D30     | 12 mm pre-cut, cable flags; 12 mm continuous         | Tested                 |
+| Phomemo D10     | 12 mm pre-cut, cable flags; 12 mm continuous         | Untested (should work) |
+| Phomemo D20     | 12 mm pre-cut, cable flags; 12 mm continuous         | Untested (should work) |
+| Phomemo D30 Pro | 12 mm pre-cut, cable flags; 12 mm continuous         | Untested (should work) |
+| Phomemo D30s    | 12 mm pre-cut, cable flags; 12 mm continuous         | Untested (should work) |
+| Phomemo D35     | 12 mm pre-cut, cable flags; 12 mm continuous         | Untested (should work) |
+| Phomemo Q30     | 12 mm pre-cut, cable flags; 12 mm continuous         | Untested (should work) |
+| Phomemo V30D    | 12 mm pre-cut, cable flags; 12 mm continuous         | Untested (should work) |
+| Phomemo A30     | 12, 14, 15 mm pre-cut, cable flags; 12 mm continuous | Untested (should work) |
+| Phomemo P15     | 12, 14, 15 mm pre-cut, cable flags; 12 mm continuous | Untested (should work) |
 
 "Untested" models use the same commands as a tested one, so they should work, but nobody
 has confirmed it yet. If you have one, please try it: after its first print, the app asks

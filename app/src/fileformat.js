@@ -6,6 +6,7 @@ import {
 	LIMITS,
 	QR_LEVELS,
 	ROTATIONS,
+	CABLE_TAILS,
 	SHAPES,
 	VALIGN,
 	WEIGHTS,
@@ -133,6 +134,21 @@ const checkLabel = (l) => {
 		continuous: bool(l.continuous ?? false, "continuous label"),
 		// Only present when on, and only on continuous rolls.
 		...(l.continuous && bool(l.autoLength ?? false, "auto length") ? { autoLength: true } : {}),
+		// Only on pre-cut labels: a roll has no tail.
+		...(l.cable != null && !l.continuous
+			? { cable: checkCable(l.cable, l.widthMm, l.heightMm) }
+			: {}),
+	};
+};
+
+const checkCable = (c, widthMm, heightMm) => {
+	if (!isObject(c)) throw new LabelFileError("The cable label's tail is missing.");
+	// The flag's two halves need room for a margin each side.
+	const tailMm = num(c.tailMm, "cable tail length", [1, widthMm - 10]);
+	return {
+		tailMm,
+		tailHeightMm: num(c.tailHeightMm, "cable tail height", [1, heightMm]),
+		tail: oneOf(c.tail, CABLE_TAILS, "cable tail end"),
 	};
 };
 

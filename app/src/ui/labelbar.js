@@ -1,6 +1,6 @@
 // The label size (the chip in the label area): pre-cut sizes for the printer in use, a
 // continuous roll, or a custom size.
-import { LIMITS, CONTINUOUS_LENGTH_MM, resizeLabel, withLength } from "../model.js";
+import { LIMITS, CONTINUOUS_LENGTH_MM, resizeLabel, withCableTail, withLength } from "../model.js";
 import { labelDots, contentLengthMm } from "../render.js";
 import { storageKey } from "../app-info.js";
 import { $, el, loadJson, storeJson } from "./dom.js";
@@ -8,12 +8,16 @@ import { state, history, commit, amend, subscribe } from "./store.js";
 import { onDrawn, previewDocument } from "./canvas.js";
 import { currentPrinter, currentScale, onModelChange } from "./settings.js";
 
-const presetKey = (l) => `${l.widthMm}x${l.heightMm}`;
+// A cable label is its own kind of label, whichever end its tail is at.
+const presetKey = (l) => `${l.widthMm}x${l.heightMm}${l.cable ? "-cable" : ""}`;
+const presetName = (p) => `${p.cable ? "Cable flag " : ""}${p.widthMm} × ${p.heightMm} mm`;
 // The sizes the printer being used takes; some models only take 12 mm labels, say.
 const visiblePresets = () => currentPrinter().presets;
 
 const KIND_TITLES = {
 	precut: "Pre-cut labels: the printer stops at each gap",
+	cable:
+		"Cable flag: the tail wraps round the cable and the flag folds in half; you design one half and the other prints the same",
 	continuous: "Continuous tape: printed to length, then fed out to tear off",
 };
 
@@ -31,7 +35,7 @@ const renderPresetOptions = () => {
 			"optgroup",
 			{ label: "Pre-cut labels", title: KIND_TITLES.precut },
 			...presets.map((p) =>
-				option(`${p.widthMm} × ${p.heightMm} mm`, presetKey(p), KIND_TITLES.precut),
+				option(presetName(p), presetKey(p), KIND_TITLES[p.cable ? "cable" : "precut"]),
 			),
 			option("Custom size…", "custom", KIND_TITLES.precut),
 		),
@@ -61,6 +65,9 @@ const renderLabelBar = () => {
 	}
 	$("#customSize").hidden = sel.value !== "custom";
 	$("#continuousSize").hidden = sel.value !== "continuous";
+	$("#cableTail").hidden = !l.cable;
+	for (const b of $("#cableTail").querySelectorAll("button"))
+		b.setAttribute("aria-pressed", String(b.dataset.tail === l.cable?.tail));
 	$("#labelAutoLength").setAttribute("aria-pressed", String(!!l.autoLength));
 	// The length follows the content, so there's nothing to type.
 	$("#labelLen").disabled = !!l.autoLength;
@@ -71,12 +78,12 @@ const renderLabelBar = () => {
 	]) {
 		if (document.activeElement !== $(id)) $(id).value = v;
 	}
-	sel.title = KIND_TITLES[l.continuous ? "continuous" : "precut"];
+	sel.title = KIND_TITLES[l.continuous ? "continuous" : l.cable ? "cable" : "precut"];
 	const { width, height } = labelDots(l, currentScale());
 	$("#labelInfo").textContent = `${width} × ${height} dots`;
 	$("#labelChipText").textContent = l.continuous
 		? `${l.heightMm} mm roll, ${l.autoLength ? "auto length" : `${l.widthMm} mm long`}`
-		: `${l.widthMm} × ${l.heightMm} mm`;
+		: presetName(l);
 };
 
 // The last label chosen for each printer model, so switching printers (or connecting one)
@@ -87,14 +94,17 @@ const remember = (label) =>
 	storeJson(MEMORY_KEY, { ...remembered(), [currentPrinter().id]: label });
 
 /**
- * A label as stored: auto length only on a continuous roll, and only when set.
- * @param {{widthMm: number, heightMm: number, continuous?: boolean, autoLength?: boolean}} l
+ * A label as stored: auto length only on a continuous roll, a tail only on a pre-cut label,
+ * and each only when set.
+ * @param {{widthMm: number, heightMm: number, continuous?: boolean, autoLength?: boolean,
+ *   cable?: import("../model.js").Cable}} l
  */
-const labelOf = ({ widthMm, heightMm, continuous, autoLength }) => ({
+const labelOf = ({ widthMm, heightMm, continuous, autoLength, cable }) => ({
 	widthMm,
 	heightMm,
 	continuous: continuous === true,
 	...(continuous === true && autoLength === true ? { autoLength: true } : {}),
+	...(continuous !== true && cable ? { cable: { ...cable } } : {}),
 });
 
 // Each model remembers the label last used on it.
@@ -143,10 +153,27 @@ $("#labelPreset").addEventListener("change", (ev) => {
 		$("#labelW").focus();
 		return;
 	}
-	const [w, h] = v.split("x").map(Number);
-	setLabel({ widthMm: w, heightMm: h, continuous: false });
+	const preset = visiblePresets().find((p) => presetKey(p) === v);
+	if (!preset) return;
+	// Swapping between cable labels keeps the end the tail was set to.
+	const tail = state.doc.label.cable?.tail;
+	setLabel({
+		...preset,
+		continuous: false,
+		...(preset.cable && tail ? { cable: { ...preset.cable, tail } } : {}),
+	});
 	history.seal();
 });
+for (const b of $("#cableTail").querySelectorAll("button")) {
+	b.addEventListener("click", () => {
+		const l = state.doc.label;
+		if (!l.cable || l.cable.tail === b.dataset.tail) return;
+		const doc = withCableTail(state.doc, /** @type {"left"|"right"} */ (b.dataset.tail));
+		remember(labelOf(doc.label));
+		commit(doc, { group: "label-size" });
+		history.seal();
+	});
+}
 for (const id of ["#labelW", "#labelH"]) {
 	$(id).addEventListener("input", () =>
 		setLabel({

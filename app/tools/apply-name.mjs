@@ -54,8 +54,10 @@ const siteUrl = async () => `https://${(await readFile(new URL("CNAME", root), "
 /** The supported printers as a Markdown table, from the printer registry. */
 const printerTable = () => {
 	const rows = PRINTERS.map((p) => {
-		const widths = [...new Set(p.presets.map((l) => l.heightMm))].sort((a, b) => a - b);
-		const labels = `${widths.join(", ")} mm pre-cut; ${p.continuousHeightMm} mm continuous`;
+		const plain = p.presets.filter((l) => !l.cable);
+		const widths = [...new Set(plain.map((l) => l.heightMm))].sort((a, b) => a - b);
+		const cable = p.presets.some((l) => l.cable) ? ", cable flags" : "";
+		const labels = `${widths.join(", ")} mm pre-cut${cable}; ${p.continuousHeightMm} mm continuous`;
 		const status = p.tested ? "Tested" : "Untested (should work)";
 		return `| ${p.vendor} ${p.name} | ${labels} | ${status} |`;
 	});

@@ -1,5 +1,5 @@
 import { dotScale } from "./units.js";
-import { LIMITS, MARGIN, textFillsLabel, withLength } from "./model.js";
+import { LIMITS, MARGIN, cableParts, textFillsLabel, withLength } from "./model.js";
 import { threshold } from "./raster.js";
 import { makeCanvas } from "./painters/common.js";
 import { layoutTextBox, drawText } from "./painters/text.js";
@@ -161,8 +161,50 @@ export const renderLabel = async (doc, canvas, { dots = dotScale() } = {}) => {
 
 	const image = ctx.getImageData(0, 0, width, height);
 	threshold(image);
+	const halves = cableHalves(doc.label, dots);
+	if (halves) copyTurned(image, halves);
 	ctx.putImageData(image, 0, 0);
 	return { fittedSizes, warnings, notes };
+};
+
+/**
+ * A cable label's two flag halves in dots: the designed one and the one that copies it. Both
+ * are the same whole number of dots wide, so the copy is exact; an odd dot left over goes
+ * to the end of the flag away from the tail.
+ * @param {import("./model.js").Label} label
+ * @param {import("./units.js").DotScale} [dots]
+ */
+export const cableHalves = (label, dots = dotScale()) => {
+	if (!cableParts(label)) return null;
+	const { width } = labelDots(label, dots);
+	const tail = Math.round(dots.mm(label.cable.tailMm));
+	const half = Math.floor((width - tail) / 2);
+	return label.cable.tail === "left"
+		? { w: half, face: tail, copy: tail + half }
+		: { w: half, face: width - tail - half, copy: width - tail - 2 * half };
+};
+
+/**
+ * The columns of a cable label's flag, both halves, in dots: what's printed. Null for other
+ * labels.
+ * @param {import("./model.js").Label} label
+ * @param {import("./units.js").DotScale} [dots]
+ */
+export const cableFlag = (label, dots = dotScale()) => {
+	const halves = cableHalves(label, dots);
+	return halves && { x: Math.min(halves.face, halves.copy), w: 2 * halves.w };
+};
+
+// Turned half a turn rather than mirrored: folded back to back, the copy then reads the same
+// way up as the face when the cable is turned round to see it.
+export const copyTurned = (image, { w, face, copy }) => {
+	const { width, height, data } = image;
+	const src = new Uint32Array(data.buffer, data.byteOffset, width * height);
+	for (let y = 0; y < height; y++) {
+		const from = y * width + face;
+		const to = (height - 1 - y) * width + copy + w - 1;
+		for (let x = 0; x < w; x++) src[to - x] = src[from + x];
+	}
 };
 
 /** Draws one element into its own canvas the size of its box, rotated into place. */

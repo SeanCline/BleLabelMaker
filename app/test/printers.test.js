@@ -83,3 +83,19 @@ test("a label taller than the head prints its middle", () => {
 	assert.deepEqual([wide.width, wide.height], [96, 2]);
 	assert.deepEqual([wide.data[0], wide.data[95 * 4], wide.data[96 * 4]], [0, 0, 0], "both rows");
 });
+
+test("a browser's ImageData, whose sizes are getters, keeps its width when trimmed to the head", () => {
+	const { width, height, data } = makeImage(4, 120);
+	// As ImageData is: its sizes are on the prototype, so a spread doesn't copy them.
+	const image = Object.create({
+		get width() {
+			return width;
+		},
+		get height() {
+			return height;
+		},
+	});
+	image.data = data;
+	const on = centreOnHead(image, 96);
+	assert.deepEqual([on.width, on.height], [4, 96]);
+});
