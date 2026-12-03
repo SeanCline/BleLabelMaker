@@ -360,18 +360,29 @@
 								><span class="sr-only">Shapes</span>
 							</summary>
 							<div class="shapes" role="group" aria-label="Shapes">
-								<button id="addShape" data-add="shape" data-shape="rect" title="Add a box">
+								<button
+									id="addShape"
+									data-tool="rect"
+									data-add="shape"
+									title="Then drag on the label, corner to corner. Shift: a square."
+								>
 									<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#square" /></svg>
 									Box
 								</button>
-								<button id="addCircle" data-add="shape" data-shape="ellipse" title="Add a circle">
+								<button
+									id="addCircle"
+									data-tool="ellipse"
+									data-add="shape"
+									title="Then drag on the label, across it. Shift: round, not oval."
+								>
 									<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#circle" /></svg>
 									Circle
 								</button>
 								<button
 									id="drawLine"
 									data-tool="line"
-									title="Then drag on the label, from one end of the line to the other"
+									data-add="shape"
+									title="Then drag on the label, end to end. Shift: steps of 22.5°."
 								>
 									<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#minus" /></svg>
 									Line
@@ -587,7 +598,9 @@
 					</span>
 					<span class="qb-group row" data-qb="shape">
 						<span class="segmented small" data-radio="shape" role="group" aria-label="Shape">
-							<button data-value="rect">Box</button>
+							<button data-value="rect" title="A box, triangle, hexagon… (sides under More)">
+								Polygon
+							</button>
 							<button data-value="ellipse">Circle</button>
 							<button data-value="line">Line</button>
 						</span>
@@ -1013,6 +1026,19 @@
 
 					<div id="shapeProps" class="props stack" data-panel="shape" data-types="shape" hidden>
 						<h3 class="section">Shape</h3>
+						<label class="prop-row" data-show-for="rect">
+							Sides
+							<input
+								type="number"
+								data-prop="sides"
+								data-type="number"
+								min="3"
+								max="12"
+								step="1"
+								title="4 is a box; 3 a triangle, 6 a hexagon, and so on up to 12"
+								aria-label="Number of sides"
+							/>
+						</label>
 						<label class="prop-row" data-show-for="rect">
 							Corners
 							<span class="with-unit">

@@ -12,8 +12,24 @@ const TYPE_NAMES = {
 	image: "Image",
 };
 
-export const typeName = (e) =>
-	e.type === "shape" ? SHAPE_NAMES[e.shape] : (TYPE_NAMES[e.type] ?? e.type);
+// A box with other than 4 sides, by its number of them.
+const POLYGON_NAMES = {
+	3: "Triangle",
+	5: "Pentagon",
+	6: "Hexagon",
+	7: "Heptagon",
+	8: "Octagon",
+	9: "Nonagon",
+	10: "Decagon",
+	11: "Hendecagon",
+	12: "Dodecagon",
+};
+
+export const typeName = (e) => {
+	if (e.type !== "shape") return TYPE_NAMES[e.type] ?? e.type;
+	if (e.shape === "rect" && e.sides && e.sides !== 4) return POLYGON_NAMES[e.sides];
+	return SHAPE_NAMES[e.shape];
+};
 
 /** Short content summary, e.g. the first line of text or the encoded data. */
 export const contentOf = (e) => {

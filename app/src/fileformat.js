@@ -6,6 +6,7 @@ import {
 	LIMITS,
 	QR_LEVELS,
 	normalAngle,
+	SHAPE_SIDES,
 	CABLE_TAILS,
 	SHAPES,
 	VALIGN,
@@ -212,6 +213,7 @@ const checkElement = (raw, where) => {
 			strokeMm: num(e.strokeMm, `${where} line thickness`, LIMITS.strokeMm),
 			fill: bool(e.fill, `${where} fill`),
 			radiusMm: num(e.radiusMm, `${where} corner radius`, LIMITS.radiusMm),
+			sides: oneOf(e.sides, SHAPE_SIDES, `${where} sides`),
 		};
 	}
 	// Code content isn't validated here: a half-typed EAN is a normal editing state, and the

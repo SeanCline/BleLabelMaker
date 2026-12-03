@@ -16,6 +16,8 @@ import {
 	boundsOf,
 } from "../src/model.js";
 import { History } from "../src/history.js";
+import { polygonCorners } from "../src/painters/shapes.js";
+import { typeName } from "../src/ui/describe.js";
 import { threshold, toOneBit } from "../src/raster.js";
 
 test("a text filling the label keeps filling it when the label changes size", () => {
@@ -113,6 +115,49 @@ test("any angle: the box lies at the nearest quarter turn, and the rest slants i
 		[-2.071, -2.071, 14.142, 14.142],
 	);
 	assert.deepEqual(footprint(e), { x: 10, y: 2, w: 20, h: 6 });
+});
+
+test("a box is a regular polygon stretched to fill it, standing on a side", () => {
+	const near = (pts) => pts.map((p) => p.map((v) => Math.round(v * 1000) / 1000 + 0));
+	// Four sides: the box itself.
+	assert.deepEqual(
+		near(polygonCorners(4, 20, 10)).sort(),
+		[
+			[0, 0],
+			[0, 10],
+			[20, 0],
+			[20, 10],
+		].sort(),
+	);
+	// Three: a point at the top middle, the base along the bottom.
+	const tri = near(polygonCorners(3, 12, 9));
+	assert.deepEqual(
+		tri.find(([, y]) => y === 0),
+		[6, 0],
+	);
+	assert.deepEqual(
+		tri
+			.filter(([, y]) => y === 9)
+			.map(([x]) => x)
+			.sort((a, b) => a - b),
+		[0, 12],
+	);
+	// Each touches every side of its box.
+	for (let n = 3; n <= 12; n++) {
+		const pts = polygonCorners(n, 30, 12);
+		const xs = pts.map(([x]) => x);
+		const ys = pts.map(([, y]) => y);
+		assert.deepEqual(
+			near([[Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]])[0],
+			[0, 30, 0, 12],
+			`${n} sides`,
+		);
+	}
+	const shape = { type: "shape", shape: "rect" };
+	assert.deepEqual(
+		[3, 4, 6].map((sides) => typeName({ ...shape, sides })),
+		["Triangle", "Box", "Hexagon"],
+	);
 });
 
 test("toOneBit: threshold level, brightness bias and invert", () => {

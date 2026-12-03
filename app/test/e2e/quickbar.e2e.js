@@ -159,6 +159,7 @@ test("each kind of element gets its own bar, and new ones start where their cont
 
 	await page.click("#shapesMenu > summary");
 	await page.click("#addShape");
+	await page.click("#overlay");
 	const plain = await labelPixels(page);
 	await page.click('#quickbar [data-qb="shape"] [data-prop="fill"]');
 	assert.equal((await appState(page)).doc.elements.at(-1).fill, true);
@@ -206,6 +207,7 @@ test("with nothing selected, the bar's place says what to do", async () => {
 	);
 	await page.click("#shapesMenu > summary");
 	await page.click("#addShape");
+	await page.click("#overlay");
 	assert.equal(await visible(page, "#emptyHint"), false);
 	assert.equal(await visible(page, "#quickbar"), true);
 	assert.deepEqual(page.errors, []);

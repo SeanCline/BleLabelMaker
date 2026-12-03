@@ -265,7 +265,9 @@ different lists.
   line a slanted element up by the upright box round it.
 - Shapes are `rect` (with optional rounded corners), `ellipse` or `line` (a
   horizontal bar through the middle of the box; rotate it for a vertical one).
-  The rail's Shapes menu adds each, and an upright line as a line turned 90°.
+  A `rect` is a regular polygon of `sides` (3 to 12, 4 when absent) stretched to
+  fill its box as an ellipse is a circle, standing on a flat side; 4 is the box.
+  The rail's Shapes menu draws each by dragging on the label, or drops one where it's dragged to.
   Outlines are drawn entirely inside the box, at `strokeMm` thickness rounded
   to whole dots.
 - Barcodes (`"type": "barcode"`, with `data`, `symbology` = `CODE128` / `CODE39` /

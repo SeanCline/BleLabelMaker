@@ -28,7 +28,9 @@ import { mapText, normalize } from "./text/richtext.js";
  *   underline: boolean, outline: boolean, stacked: boolean, firstLineScale: 1|1.5|2,
  *   ditherEmoji: boolean}} TextElement
  * @typedef {Box & {type: "shape", shape: "rect"|"ellipse"|"line", strokeMm: number,
- *   fill: boolean, radiusMm: number}} ShapeElement
+ *   fill: boolean, radiusMm: number, sides: number}} ShapeElement sides: a "rect" is a
+ *   regular polygon of this many sides (SHAPE_SIDES) stretched to fill its box, as an ellipse
+ *   is a circle; 4 is a plain box.
  * @typedef {Box & {type: "barcode", data: string,
  *   symbology: keyof typeof import("./codes/barcode.js").SYMBOLOGIES, showText: boolean,
  *   textFont: string}} BarcodeElement
@@ -77,6 +79,8 @@ export const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 // The quarter turns, which the panel offers as buttons; any angle in between is allowed too.
 export const ROTATIONS = [0, 90, 180, 270];
 export const SHAPES = ["rect", "ellipse", "line"];
+// Past a dozen, a polygon this small is hard to tell from a circle.
+export const SHAPE_SIDES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
 export const QR_LEVELS = ["auto", "L", "M", "Q", "H"];
 export const IMAGE_MODES = ["dither", "threshold"];
 export const FIRST_LINE_SCALES = [1, 1.5, 2];
@@ -226,6 +230,7 @@ export const createShape = (doc, props = {}) => ({
 	strokeMm: 0.5,
 	fill: false,
 	radiusMm: 1,
+	sides: 4,
 	...props,
 });
 

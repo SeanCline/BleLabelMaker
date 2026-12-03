@@ -47,6 +47,7 @@ test("every element type selected has no serious violations", async () => {
 			assert.deepEqual(await audit(page), [], "with the shapes open");
 		}
 		await page.click(add);
+		if (add === "#addShape") await page.click("#overlay");
 		assert.deepEqual(await audit(page), [], `after ${add}`);
 	}
 });
@@ -70,6 +71,7 @@ test("keyboard only: pick elements in the list, rotate, nudge on the canvas, del
 	await page.click("#addQr");
 	await page.click("#shapesMenu > summary");
 	await page.click("#addShape");
+	await page.click("#overlay");
 	const state = () => page.evaluate(() => JSON.parse(JSON.stringify(window.labelApp.state)));
 
 	// Open the list, focus it (Tab order lands on the selected option), then arrow down to the QR code.

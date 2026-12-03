@@ -146,6 +146,16 @@ test("shapes validate and round-trip", () => {
 	raw.elements[3].strokeMm = 1;
 	raw.elements[3].shape = "star";
 	assert.throws(() => parse(JSON.stringify(raw)), /shape must be one of/);
+	// A box's sides: files from before them open as boxes; a few to a dozen, whole.
+	raw.elements[3].shape = "rect";
+	delete raw.elements[3].sides;
+	assert.equal(/** @type {any} */ (parse(JSON.stringify(raw)).doc.elements[3]).sides, 4);
+	for (const bad of [2, 13, 4.5]) {
+		raw.elements[3].sides = bad;
+		assert.throws(() => parse(JSON.stringify(raw)), /sides must be one of/);
+	}
+	raw.elements[3].sides = 6;
+	assert.equal(/** @type {any} */ (parse(JSON.stringify(raw)).doc.elements[3]).sides, 6);
 });
 
 test("images must be embedded data, never URLs", () => {

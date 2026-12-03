@@ -4,8 +4,8 @@
 import {
 	createBarcode,
 	createImage,
-	createQr,
 	createShape,
+	createQr,
 	createText,
 	rotateTo,
 	printableArea,
@@ -31,7 +31,7 @@ import {
 	elementById,
 } from "./store.js";
 import { startInlineEdit } from "./inline-editor.js";
-import { armLineTool, labelPointAt } from "./stage.js";
+import { armShapeTool, labelPointAt } from "./stage.js";
 import { rovingToolbar } from "./toolbar.js";
 
 /**
@@ -108,13 +108,13 @@ let replacing = null;
 // Where a picture dragged from the rail was dropped, while its file is being picked.
 let droppedAt = null;
 
-// The shapes in the rail's Shapes menu, each a size to start at in the printable area `a`.
-// Lines are drawn instead (stage.js).
-const SHAPE_STARTS = {
-	// A click's fills the label, to draw a border; a dropped one would have nowhere to go at
-	// that size, so it's half as big.
-	rect: (a, at) => (at ? halfBox(at) : { ...a }),
+// What a shape dragged from the Shapes menu starts as, centred on where it's dropped (a click
+// draws one instead, see stage.js): half the printable area, a circle as tall as it, a line
+// across half of it in a box a little taller, so it's easy to grab.
+const SHAPE_DROPS = {
+	rect: (a, at) => halfBox(at),
 	ellipse: (a, at) => centred(Math.min(a.w, a.h), Math.min(a.w, a.h), at),
+	line: (a, at) => centred(a.w / 2, 2, at),
 };
 
 /**
@@ -122,17 +122,17 @@ const SHAPE_STARTS = {
  * @type {Record<string, (at: {x: number, y: number} | null, button?: HTMLElement) => void>}
  */
 const ADD = {
+	shape: (at, button) => {
+		const shape = button.dataset.tool;
+		const a = printableArea(state.doc.label);
+		addElement(createShape(state.doc, { shape, ...SHAPE_DROPS[shape](a, at) }));
+		shapesMenu.open = false;
+	},
 	text: (at) => {
 		const e = createText(state.doc, { ...halfBox(at), text: "Text", fit: true });
 		addElement(e);
 		// Straight to typing on it, with the placeholder selected to type over.
 		startInlineEdit(e.id);
-	},
-	shape: (at, button) => {
-		const kind = button?.dataset.shape ?? "rect";
-		const a = printableArea(state.doc.label);
-		addElement(createShape(state.doc, { shape: kind, ...SHAPE_STARTS[kind](a, at) }));
-		shapesMenu.open = false;
 	},
 	barcode: (at) => {
 		const a = printableArea(state.doc.label);
@@ -156,13 +156,18 @@ const ADD = {
 	},
 };
 const shapesMenu = /** @type {HTMLDetailsElement} */ ($("#shapesMenu"));
-for (const button of $$(".rail [data-add]"))
+// The shapes' clicks arm drawing instead (below); only a drag of one adds it.
+for (const button of $$(".rail [data-add]:not([data-tool])"))
 	button.addEventListener("click", () => ADD[button.dataset.add](null, button));
-$("#drawLine").addEventListener("click", () => {
-	shapesMenu.open = false;
-	armLineTool(true);
-	announce("Drag on the label to draw a line. Esc cancels.");
-});
+// The Shapes menu's are drawn: picking one arms it for the next drag on the label (stage.js).
+for (const button of $$("#shapesMenu [data-tool]"))
+	button.addEventListener("click", () => {
+		shapesMenu.open = false;
+		armShapeTool(/** @type {any} */ (button.dataset.tool));
+		announce(
+			`Drag on the label to draw a ${button.textContent.trim().toLowerCase()}. Esc cancels.`,
+		);
+	});
 
 /** Adds an image file as a new element, sized to fit the printable area. */
 export const addImageFile = async (file, at = null) => {

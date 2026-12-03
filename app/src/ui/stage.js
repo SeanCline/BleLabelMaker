@@ -1,5 +1,5 @@
 // The label's overlay: the printable-area guide and a box over each element, and what the
-// pointer does there: select, box-select, move, resize, rotate, draw a line, pan and
+// pointer does there: select, box-select, move, resize, rotate, draw a shape, pan and
 // pinch-zoom a picture. The
 // preview under it is canvas.js.
 import {
@@ -19,6 +19,7 @@ import { clamp, round } from "../units.js";
 import { textOf } from "../text/richtext.js";
 import { snapTargets, snapMove, snapResize } from "../snap.js";
 import { $, el, announce, focusBarField, DRAG_SLACK_PX } from "./dom.js";
+import { describeElement } from "./describe.js";
 import { placeStyle, pct } from "./viewport.js";
 import { relayoutInline, startInlineEdit, onEditingChange } from "./inline-editor.js";
 import { onDrawn, scheduleCanvas } from "./canvas.js";
@@ -339,22 +340,26 @@ const marqueeEl = el("div", { className: "marquee", hidden: true });
 const angleEl = el("div", { className: "angle-badge", hidden: true });
 overlay.append(marqueeEl, angleEl);
 
-// The Shapes menu's Line: the next drag on the label draws one, end to end.
-let lineTool = false;
-/** Arms (or disarms) drawing a line with the next drag on the label. */
-export const armLineTool = (on) => {
-	lineTool = on;
-	overlay.classList.toggle("drawing", on);
-	$("#shapesMenu").classList.toggle("drawing", on);
-	if (on) overlay.focus({ preventScroll: true });
+// The shape picked from the Shapes menu: the next drag on the label draws one.
+/** @type {"rect"|"ellipse"|"line"|null} */
+let tool = null;
+/**
+ * Arms drawing a shape with the next drag on the label, or with null, puts the tool down.
+ * @param {"rect"|"ellipse"|"line"|null} shape
+ */
+export const armShapeTool = (shape) => {
+	tool = shape;
+	overlay.classList.toggle("drawing", !!shape);
+	$("#shapesMenu").classList.toggle("drawing", !!shape);
+	if (shape) overlay.focus({ preventScroll: true });
 };
 // Before the page's own Esc, which would clear the selection too.
 document.addEventListener(
 	"keydown",
 	(ev) => {
-		if (ev.key !== "Escape" || !lineTool) return;
+		if (ev.key !== "Escape" || !tool) return;
 		ev.stopPropagation();
-		armLineTool(false);
+		armShapeTool(null);
 		if (drag?.kind === "draw") drag = null;
 	},
 	true,
@@ -380,12 +385,16 @@ overlay.addEventListener("pointerdown", (ev) => {
 	// The preventDefault below keeps the browser from clearing a text selection elsewhere on
 	// the page, and a selection left there would make Ctrl+C copy it instead of the elements.
 	document.getSelection()?.removeAllRanges();
-	const additive = ev.shiftKey || ev.ctrlKey || ev.metaKey;
+	// Handles only show on a lone selection, so Shift held on one is for snapping or keeping
+	// the shape, not for adding to the selection.
+	const onHandle = /** @type {Element} */ (ev.target).closest(".handle");
+	const additive = !onHandle && (ev.shiftKey || ev.ctrlKey || ev.metaKey);
 	const at = overlayMm(ev);
-	if (lineTool) {
+	if (tool) {
 		const grid = (v) => (ev.altKey ? round(v, 3) : Math.round(v / SNAP_MM) * SNAP_MM);
 		drag = {
 			kind: "draw",
+			shape: tool,
 			fixed: { x: grid(at.x), y: grid(at.y) },
 			movingStart: false,
 			grab: LINE_GRAB_MM,
@@ -408,7 +417,6 @@ overlay.addEventListener("pointerdown", (ev) => {
 		return;
 	}
 	const id = boxEl.dataset.id;
-	// Handles only show on a lone selection, so Shift held from the start is for snapping.
 	if (ev.target.dataset.dir?.startsWith("end-")) {
 		const { a, b, grab } = lineEnds(elementById(id));
 		const movingStart = ev.target.dataset.dir === "end-a";
@@ -631,28 +639,83 @@ const dragLineEnd = (ev) => {
 	const line = drag.movingStart
 		? lineBetween(end, start, drag.grab)
 		: lineBetween(start, end, drag.grab);
-	if (!drag.id) {
-		const e = createShape(state.doc, line);
-		drag.id = e.id;
-		commit(
-			{ ...state.doc, elements: [...state.doc.elements, e] },
-			{ group: drag.group, selectedIds: [e.id] },
-		);
-	} else updateElement(drag.id, line, drag.group);
-	angleEl.hidden = false;
+	placeDrawn(line);
 	const length = Math.hypot(end.x - start.x, end.y - start.y);
-	angleEl.textContent = `${round(length, 1)} mm · ${normalAngle(line.rotation)}°`;
+	showBadge(`${round(length, 1)} mm · ${normalAngle(line.rotation)}°`, at);
+};
+
+/**
+ * The shape being drawn takes `props`: added, selected, on the drag's first move, and changed
+ * after that, all one undo step.
+ */
+const placeDrawn = (props) => {
+	if (drag.id) return updateElement(drag.id, props, drag.group);
+	const e = createShape(state.doc, props);
+	drag.id = e.id;
+	commit(
+		{ ...state.doc, elements: [...state.doc.elements, e] },
+		{ group: drag.group, selectedIds: [e.id] },
+	);
+};
+
+/** Says what a drag is doing, by the pointer (`at`, mm). */
+const showBadge = (text, at) => {
+	angleEl.hidden = false;
+	angleEl.textContent = text;
 	const { widthMm, heightMm } = state.doc.label;
 	Object.assign(angleEl.style, { left: pct(at.x, widthMm), top: pct(at.y, heightMm) });
 };
 
-/** A click with the line tool, rather than a drag: a line across, half the printable width. */
-const clickLine = (at) => {
+/**
+ * Draws a box or circle from the corner where the drag started to the pointer. Shift makes it
+ * a square or a round circle, as drawing programs do.
+ */
+const drawBox = (ev) => {
+	const at = overlayMm(ev);
+	const { fixed } = drag;
+	const min = LIMITS.elementMinMm;
+	const grid = (v) => (ev.altKey ? round(v, 3) : Math.round(v / SNAP_MM) * SNAP_MM);
+	let dx = grid(at.x) - fixed.x;
+	let dy = grid(at.y) - fixed.y;
+	if (ev.shiftKey) {
+		const side = Math.max(Math.abs(dx), Math.abs(dy));
+		dx = Math.sign(dx || 1) * side;
+		dy = Math.sign(dy || 1) * side;
+	}
+	const w = Math.max(min, Math.abs(dx));
+	const h = Math.max(min, Math.abs(dy));
+	placeDrawn({
+		shape: drag.shape,
+		x: round(dx < 0 ? fixed.x - w : fixed.x, 3),
+		y: round(dy < 0 ? fixed.y - h : fixed.y, 3),
+		w: round(w, 3),
+		h: round(h, 3),
+	});
+	showBadge(`${round(w, 2)} × ${round(h, 2)} mm`, at);
+};
+
+/**
+ * A click with a shape tool, rather than a drag, puts one there at a size to start from: a
+ * box round the printable area (a border), a circle as tall as it, a line across half of it.
+ */
+const clickShape = (shape, at) => {
 	const a = printableArea(state.doc.label);
+	const centredOn = (w, h) => ({
+		x: round(clamp(at.x - w / 2, a.x, a.x + a.w - w), 3),
+		y: round(clamp(at.y - h / 2, a.y, a.y + a.h - h), 3),
+		w,
+		h,
+	});
+	const side = Math.min(a.w, a.h);
 	const half = a.w / 4;
 	const y = clamp(at.y, a.y, a.y + a.h);
 	const x = clamp(at.x, a.x + half, a.x + a.w - half);
-	const e = createShape(state.doc, lineBetween({ x: x - half, y }, { x: x + half, y }));
+	const props = {
+		rect: () => ({ shape, ...a }),
+		ellipse: () => ({ shape, ...centredOn(side, side) }),
+		line: () => lineBetween({ x: x - half, y }, { x: x + half, y }),
+	}[shape]();
+	const e = createShape(state.doc, props);
 	commit({ ...state.doc, elements: [...state.doc.elements, e] }, { selectedIds: [e.id] });
 	return e;
 };
@@ -667,17 +730,14 @@ const turnElement = (ev) => {
 	const swept = (Math.atan2(at.y - centre.y, at.x - centre.x) - drag.from) * (180 / Math.PI);
 	const { rotation, x, y, w, h } = rotateTo(orig, snapAngle(orig.rotation + swept, ev));
 	updateElement(drag.id, { rotation, x, y, w, h }, drag.group);
-	angleEl.hidden = false;
-	angleEl.textContent = `${normalAngle(rotation)}°`;
-	const { widthMm, heightMm } = state.doc.label;
-	Object.assign(angleEl.style, { left: pct(at.x, widthMm), top: pct(at.y, heightMm) });
+	showBadge(`${normalAngle(rotation)}°`, at);
 };
 
 /**
  * Resizes a slanted element along its own sides, keeping the opposite side where it was.
  * Guides are upright, so they don't apply; sizes still go by the grid.
  */
-const resizeSlanted = (dx, dy, free) => {
+const resizeSlanted = (dx, dy, free, keep) => {
 	const o = drag.orig[drag.id];
 	const min = LIMITS.elementMinMm;
 	const t = (drag.tilt * Math.PI) / 180;
@@ -693,6 +753,14 @@ const resizeSlanted = (dx, dy, free) => {
 	if (drag.dir.includes("w")) left = right - Math.max(min, step(o.w - lx));
 	if (drag.dir.includes("s")) bottom = top + Math.max(min, step(o.h + ly));
 	if (drag.dir.includes("n")) top = bottom - Math.max(min, step(o.h - ly));
+	if (keep) {
+		// The corner opposite stays put, and the box keeps its shape.
+		const scale = keptScale(o, right - left, bottom - top);
+		if (drag.dir.includes("e")) right = left + o.w * scale;
+		else left = right - o.w * scale;
+		if (drag.dir.includes("s")) bottom = top + o.h * scale;
+		else top = bottom - o.h * scale;
+	}
 	const w = right - left;
 	const h = bottom - top;
 	// The box's centre moves along its slanted sides.
@@ -708,12 +776,44 @@ const resizeSlanted = (dx, dy, free) => {
 	);
 };
 
-/** Resizes the lone selection by its dragged handle, snapping each moved edge. */
-const resizeElement = (dx, dy, free, grid, threshold) => {
-	if (drag.tilt) return resizeSlanted(dx, dy, free);
+/**
+ * How much a box keeping its shape grows (or shrinks) when a corner is pulled to `w` by `h`:
+ * by whichever side was pulled further, and never below the smallest size.
+ */
+const keptScale = (o, w, h) => {
+	const min = LIMITS.elementMinMm;
+	return Math.max(w / o.w, h / o.h, min / o.w, min / o.h);
+};
+
+/**
+ * Resizes the lone selection by its dragged handle, snapping each moved edge. With `keep`
+ * (Shift) on a corner, it keeps its shape, as in drawing programs; guides and the grid would
+ * pull it out of shape, so they wait.
+ */
+const resizeElement = (dx, dy, free, grid, threshold, keep) => {
+	keep &&= drag.dir.length === 2;
+	if (drag.tilt) return resizeSlanted(dx, dy, free, keep);
 	const o = drag.orig[drag.id];
 	const min = LIMITS.elementMinMm;
 	let { x, y, w, h } = o;
+	if (keep) {
+		const scale = keptScale(
+			o,
+			o.w + (drag.dir.includes("e") ? dx : -dx),
+			o.h + (drag.dir.includes("s") ? dy : -dy),
+		);
+		w = o.w * scale;
+		h = o.h * scale;
+		x = drag.dir.includes("w") ? o.x + o.w - w : o.x;
+		y = drag.dir.includes("n") ? o.y + o.h - h : o.y;
+		activeGuides = [];
+		updateElement(
+			drag.id,
+			{ x: round(x, 3), y: round(y, 3), w: round(w, 3), h: round(h, 3) },
+			drag.group,
+		);
+		return;
+	}
 	if (drag.dir.includes("e")) w = Math.max(min, o.w + dx);
 	if (drag.dir.includes("s")) h = Math.max(min, o.h + dy);
 	if (drag.dir.includes("w")) {
@@ -766,18 +866,19 @@ overlay.addEventListener("pointermove", (ev) => {
 	const dy = (ev.clientY - drag.startY) * drag.mmPerPx;
 	const threshold = GUIDE_PX * drag.mmPerPx;
 	if (drag.kind === "rotate") return turnElement(ev);
+	if (drag.kind === "draw" && drag.shape !== "line") return drawBox(ev);
 	if (drag.kind === "draw" || drag.kind === "end") return dragLineEnd(ev);
 	if (drag.kind === "move") return moveSelection(dx, dy, free, grid, threshold);
 	if (drag.kind === "pan") return panPicture(dx, dy, free, threshold);
-	resizeElement(dx, dy, free, grid, threshold);
+	resizeElement(dx, dy, free, grid, threshold, ev.shiftKey);
 });
 
 const endDrag = () => {
 	if (!drag) return;
 	if (drag.kind === "draw") {
-		armLineTool(false);
-		const e = drag.moved ? elementById(drag.id) : clickLine(drag.fixed);
-		if (e) announce("Added a line");
+		armShapeTool(null);
+		const e = drag.moved ? elementById(drag.id) : clickShape(drag.shape, drag.fixed);
+		if (e) announce(`Added ${describeElement(e)}`);
 	}
 	const wasClick = drag.kind === "marquee" && !drag.moved;
 	const tapped = drag.tapToType && !drag.moved ? drag.id : null;

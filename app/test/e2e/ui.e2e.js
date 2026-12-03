@@ -89,6 +89,16 @@ test("drag from the rail to place an element; a click still centres it", async (
 	});
 	assert.equal(await count(), 3, "Escape drops nothing");
 	assert.equal(await page.$(".rail-ghost"), null);
+
+	// A shape dragged from the Shapes menu drops one there; only a click arms drawing.
+	await page.click("#shapesMenu > summary");
+	await dragFrom("#addCircle", label.x + label.width * 0.75, label.y + label.height / 2);
+	const circle = (await appState(page)).doc.elements.at(-1);
+	assert.equal(await count(), 4);
+	assert.equal(circle.shape, "ellipse");
+	assert.ok(circle.x + circle.w / 2 > widthMm / 2 + 1, "dropped right of centre");
+	assert.equal(await page.$eval("#overlay", (o) => o.classList.contains("drawing")), false);
+	assert.equal(await page.$eval("#shapesMenu", (d) => d.open), false);
 	assert.deepEqual(page.errors, []);
 });
 
@@ -464,6 +474,7 @@ test("shapes, rotation and white-on-black text print exactly as previewed", asyn
 	const page = await env.open();
 	await page.click("#shapesMenu > summary");
 	await page.click("#addShape");
+	await page.click("#overlay");
 	let s = await appState(page);
 	assert.equal(s.doc.elements.at(-1).type, "shape");
 	await page.click('#quickbar [data-radio="shape"] [data-value="ellipse"]');
@@ -556,6 +567,7 @@ test("Line draws a line by dragging; the round handle and the angle box turn thi
 	// twelfth of a turn clockwise.
 	await page.click("#shapesMenu > summary");
 	await page.click("#addCircle");
+	await page.click("#overlay");
 	const centre = await page.$eval(".box.selected", (b) => {
 		const r = b.getBoundingClientRect();
 		return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
@@ -588,6 +600,60 @@ test("Line draws a line by dragging; the round handle and the angle box turn thi
 	assert.equal(await page.$eval(".box.selected", (b) => b.style.rotate), "30deg");
 	assert.equal(await page.$eval(".box.selected .turn", (h) => h.dataset.q), "1");
 
+	await redraw(page);
+	await printVirtual(page);
+	assert.equal(await previewMatchesPrint(page), true);
+	assert.deepEqual(page.errors, []);
+});
+
+test("Box and Circle are drawn by dragging; Shift makes them square, and keeps a box's shape", async () => {
+	const page = await env.open();
+	const last = async () => (await appState(page)).doc.elements.at(-1);
+	const label = await page.$eval("#overlay", (o) => o.getBoundingClientRect().toJSON());
+	const at = (fx, fy) => [label.x + label.width * fx, label.y + label.height * fy];
+	const drag = async (from, to, shift = false) => {
+		if (shift) await page.keyboard.down("Shift");
+		await page.mouse.move(...from);
+		await page.mouse.down();
+		await page.mouse.move(...to, { steps: 6 });
+		await page.mouse.up();
+		if (shift) await page.keyboard.up("Shift");
+	};
+
+	await page.click("#shapesMenu > summary");
+	await page.click("#addCircle");
+	await drag(at(0.2, 0.15), at(0.3, 0.9), true);
+	let e = await last();
+	assert.equal(e.shape, "ellipse");
+	assert.equal(e.w, e.h, "round, not oval");
+	assert.ok(e.w > 5);
+
+	await page.click("#shapesMenu > summary");
+	await page.click("#addShape");
+	await drag(at(0.5, 0.2), at(0.9, 0.6));
+	e = await last();
+	assert.equal(e.shape, "rect");
+	assert.equal((await appState(page)).selectedIds[0], e.id);
+	const ratio = e.w / e.h;
+	assert.ok(ratio > 2, `as dragged: ${e.w} × ${e.h}`);
+
+	// Shift on a corner keeps its shape however the pointer goes.
+	const corner = await (await page.$('.box.selected .handle[data-dir="nw"]')).boundingBox();
+	const grip = [corner.x + corner.width / 2, corner.y + corner.height / 2];
+	await drag(grip, [grip[0] - 60, grip[1] + 4], true);
+	const bigger = await last();
+	assert.ok(bigger.w > e.w + 1, `wider: ${e.w} → ${bigger.w}`);
+	assert.ok(Math.abs(bigger.w / bigger.h - ratio) < 0.01, `${bigger.w} × ${bigger.h}`);
+	assert.ok(Math.abs(bigger.x + bigger.w - (e.x + e.w)) < 0.01, "the far corner stays put");
+	assert.ok(Math.abs(bigger.y + bigger.h - (e.y + e.h)) < 0.01);
+
+	// A box is a polygon of 4 sides; any other number, and it prints as previewed.
+	await openSettings(page);
+	await typeInto(page, '#shapeProps [data-prop="sides"]', "6");
+	assert.equal((await last()).sides, 6);
+	await typeInto(page, '#shapeProps [data-prop="sides"]', "40");
+	assert.equal((await last()).sides, 12);
+	await typeInto(page, '#shapeProps [data-prop="sides"]', "3");
 	await redraw(page);
 	await printVirtual(page);
 	assert.equal(await previewMatchesPrint(page), true);
@@ -1049,6 +1115,7 @@ test("the font list shows each face, ends with a request for one, and has no str
 	// The bar's list is synced for a shape too, which has no font to show.
 	await page.click("#shapesMenu > summary");
 	await page.click("#addShape");
+	await page.click("#overlay");
 	await openElements(page);
 	await page.click("#layers li:last-child");
 	assert.equal((await appState(page)).selectedIds[0], (await appState(page)).doc.elements[0].id);

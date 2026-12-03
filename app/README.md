@@ -136,8 +136,9 @@ bottom of the font list asks for a Google Font to be added.
   - Rotate the selected element: R a quarter turn, or drag its round handle to any angle
     (it catches on quarter turns and diagonals; hold Shift for steps of 22.5°). Type an
     exact angle under More.
-  - Draw a line: Shapes → Line, then drag across the label. Drag either end of a selected
-    line to move it; Shift steps by 22.5°.
+  - Draw a shape: pick Box, Circle or Line under Shapes, then drag on the label. Shift
+    makes a square or a round circle, and steps a line by 22.5°. Drag either end of a
+    selected line to move it. Shift on a corner handle keeps a box's shape while resizing.
   - Turn off snapping while dragging: hold Alt
 - **Save / Open** (in the _File_ menu, with New, Share and History): Save downloads a `.label` file (JSON). Open restores the
   label and editor exactly as they were saved. You can also drag a `.label`

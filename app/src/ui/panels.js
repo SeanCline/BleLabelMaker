@@ -1,6 +1,6 @@
 // The settings for what's selected: each input names the property it edits (data-prop), and
 // each section the element types it's for (data-panel, data-types).
-import { LIMITS, rotateTo } from "../model.js";
+import { LIMITS, SHAPE_SIDES, rotateTo } from "../model.js";
 import {
 	FONTS,
 	WEIGHT_NAMES,
@@ -154,6 +154,7 @@ const patchFor = (e, prop, value) => {
 	if (prop === "letterSpacingPt") patch.letterSpacingPt = clamp(value, ...LIMITS.letterSpacingPt);
 	if (prop === "w" || prop === "h") patch[prop] = Math.max(LIMITS.elementMinMm, value);
 	if (prop === "zoom") patch.zoom = round(clamp(value, ...LIMITS.imageZoom), 3);
+	if (prop === "sides") patch.sides = clamp(Math.round(value), SHAPE_SIDES[0], SHAPE_SIDES.at(-1));
 	if (prop === "fontFamily" && e.type === "text") {
 		patch.fontWeight = nearestWeight(value, e.fontWeight);
 		const italic = fontInfo(value)?.italic ?? true;
