@@ -6,6 +6,10 @@ import {
 	resizeLabel,
 	printableArea,
 	rotateTo,
+	quarterOf,
+	tiltOf,
+	footprint,
+	normalAngle,
 	alignPatches,
 	distributePatches,
 	placeCopies,
@@ -87,6 +91,28 @@ test("rotating a quarter turn swaps width and height around the centre", () => {
 	const half = rotateTo(e, 180);
 	assert.deepEqual([half.x, half.y, half.w, half.h], [10, 2, 20, 6]);
 	assert.deepEqual(rotateTo(r, 0), { ...e });
+});
+
+test("any angle: the box lies at the nearest quarter turn, and the rest slants it", () => {
+	const doc = createDocument();
+	const e = createText(doc, { x: 10, y: 2, w: 20, h: 6 });
+	const slight = rotateTo(e, 30);
+	assert.deepEqual([slight.x, slight.w, quarterOf(slight), tiltOf(slight)], [10, 20, 0, 30]);
+	// Past the diagonal the box swaps, as a quarter turn does, and slants back the other way:
+	// the same place on the label.
+	const steep = rotateTo(e, 60);
+	assert.deepEqual([steep.x, steep.y, steep.w, steep.h], [17, -5, 6, 20]);
+	assert.deepEqual([quarterOf(steep), tiltOf(steep)], [1, -30]);
+	assert.deepEqual(rotateTo(steep, 30), slight);
+	assert.deepEqual([rotateTo(e, -15).rotation, quarterOf(rotateTo(e, -15))], [345, 0]);
+	assert.deepEqual([normalAngle(-0.04), normalAngle(720.26), normalAngle(359.96)], [0, 0.3, 0]);
+	// The upright box round a slanted one, for lining things up by what shows.
+	const f = footprint(rotateTo(createText(doc, { x: 0, y: 0, w: 10, h: 10 }), 45));
+	assert.deepEqual(
+		[f.x, f.y, f.w, f.h].map((v) => Math.round(v * 1000) / 1000),
+		[-2.071, -2.071, 14.142, 14.142],
+	);
+	assert.deepEqual(footprint(e), { x: 10, y: 2, w: 20, h: 6 });
 });
 
 test("toOneBit: threshold level, brightness bias and invert", () => {

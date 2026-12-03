@@ -17,7 +17,10 @@ import { mapText, normalize } from "./text/richtext.js";
  *   app does, so after the fold each side reads the same way up. tailHeightMm is the tail's
  *   height, centred on the label's.
  * @typedef {{id: string, x: number, y: number, w: number, h: number}} Rect
- * @typedef {Rect & {rotation: 0|90|180|270}} Box
+ * @typedef {Rect & {rotation: number}} Box rotation: degrees clockwise, 0 up to 360. The box
+ *   is the element turned to the nearest quarter turn, which lays it across or along the label
+ *   with no slant; whatever's left over (under 45° either way, see tiltOf) slants that box
+ *   about its centre.
  * @typedef {Box & {type: "text", text: import("./text/richtext.js").RichText, fontFamily: string,
  *   fontSizePt: number,
  *   fontWeight: number, italic: boolean, align: "left"|"center"|"right",
@@ -71,6 +74,7 @@ export const LIMITS = {
 export const ALIGN = ["left", "center", "right"];
 export const VALIGN = ["top", "middle", "bottom"];
 export const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
+// The quarter turns, which the panel offers as buttons; any angle in between is allowed too.
 export const ROTATIONS = [0, 90, 180, 270];
 export const SHAPES = ["rect", "ellipse", "line"];
 export const QR_LEVELS = ["auto", "L", "M", "Q", "H"];
@@ -288,16 +292,46 @@ export const createImage = (doc, props = {}) => ({
 	...props,
 });
 
+/** An angle in degrees as stored: 0 up to 360, to a tenth of a degree. */
+export const normalAngle = (deg) => {
+	const r = round(((deg % 360) + 360) % 360, 1);
+	return r === 360 ? 0 : r;
+};
+
+/** The quarter turns, clockwise (0 to 3), nearest an element's rotation: how its box lies. */
+export const quarterOf = (e) => Math.round((e.rotation ?? 0) / 90) % 4;
+
+/** How far an element is slanted past its nearest quarter turn, in degrees: −45 up to 45. */
+export const tiltOf = (e) => round((e.rotation ?? 0) - 90 * Math.round((e.rotation ?? 0) / 90), 1);
+
 /**
- * Rotates an element to an absolute angle. Boxes are axis-aligned, so a quarter turn swaps
- * width and height around the centre; the content keeps its shape instead of squashing.
+ * The box an element covers on the label: its own box, or for a slanted one, the upright box
+ * round its corners.
+ * @param {Box} e
+ * @returns {Omit<Rect, "id">}
+ */
+export const footprint = (e) => {
+	const t = (tiltOf(e) * Math.PI) / 180;
+	if (!t) return { x: e.x, y: e.y, w: e.w, h: e.h };
+	const cos = Math.abs(Math.cos(t));
+	const sin = Math.abs(Math.sin(t));
+	const w = e.w * cos + e.h * sin;
+	const h = e.w * sin + e.h * cos;
+	return { x: e.x + (e.w - w) / 2, y: e.y + (e.h - h) / 2, w, h };
+};
+
+/**
+ * Rotates an element to an absolute angle. Boxes lie at the nearest quarter turn, so crossing
+ * a diagonal swaps width and height around the centre; the content keeps its shape instead of
+ * squashing, and nothing moves on the label.
  * @template {Element} E
  * @param {E} e
- * @param {0|90|180|270} rotation
+ * @param {number} rotation degrees clockwise
  * @returns {E}
  */
 export const rotateTo = (e, rotation) => {
-	const quarterTurn = ((((rotation - e.rotation) / 90) % 2) + 2) % 2 === 1;
+	rotation = normalAngle(rotation);
+	const quarterTurn = (quarterOf({ rotation }) - quarterOf(e) + 4) % 2 === 1;
 	if (!quarterTurn) return { ...e, rotation };
 	const cx = e.x + e.w / 2;
 	const cy = e.y + e.h / 2;

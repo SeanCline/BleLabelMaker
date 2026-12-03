@@ -1,6 +1,6 @@
 // The settings for what's selected: each input names the property it edits (data-prop), and
 // each section the element types it's for (data-panel, data-types).
-import { LIMITS } from "../model.js";
+import { LIMITS, rotateTo } from "../model.js";
 import {
 	FONTS,
 	WEIGHT_NAMES,
@@ -192,6 +192,12 @@ const onPropInput = (ev) => {
 	if (words) {
 		updateElement(e.id, { text: setStyle(e.text, words.from, words.to, prop, value) });
 		history.seal();
+		return;
+	}
+	if (prop === "rotation") {
+		// It reshapes the box (see rotateTo), so it isn't a plain property.
+		const { rotation, x, y, w, h } = rotateTo(e, value);
+		updateElement(e.id, { rotation, x, y, w, h }, `${e.id}:rotation`);
 		return;
 	}
 	const patch = patchFor(e, prop, value);

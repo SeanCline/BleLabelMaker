@@ -252,14 +252,16 @@ summary:has(> .icon) {
 	position: relative;
 }
 .menu > summary,
-.layers-menu > summary {
+.layers-menu > summary,
+.shapes-menu > summary {
 	list-style: none;
 	cursor: pointer;
 	border: 1px solid transparent;
 	border-radius: var(--radius-control);
 }
 .menu > summary::-webkit-details-marker,
-.layers-menu > summary::-webkit-details-marker {
+.layers-menu > summary::-webkit-details-marker,
+.shapes-menu > summary::-webkit-details-marker {
 	display: none;
 }
 .menu > summary {
@@ -277,7 +279,8 @@ summary:has(> .icon) {
 .menu > summary:hover,
 .menu[open] > summary,
 .layers-menu > summary:hover,
-.layers-menu[open] > summary {
+.layers-menu[open] > summary,
+.shapes-menu[open] > summary {
 	background: var(--surface-2);
 	border-color: var(--border);
 }
@@ -734,9 +737,14 @@ button[data-prop][aria-pressed="true"],
 	inset: 0;
 	touch-action: none;
 }
-/* Guides extend past the label edge; let them show. */
-.paper:has(.snapline) {
+/* Guides extend past the label edge, and the turn handle sits off it; let them show. The
+   preview keeps the die-cut corners itself. */
+.paper:has(.snapline, .handle.turn) {
 	overflow: visible;
+}
+.paper > .outline,
+.paper canvas {
+	border-radius: inherit;
 }
 /* A cable label: the preview is cut to the label's outline (#cableClip, from stage.js), so
    the stage shows either side of the narrow tail. The shadow follows the outline too, which
@@ -989,6 +997,47 @@ svg.defs {
 	top: 100%;
 	cursor: ns-resize;
 }
+/* Turns the element: a round handle off the top of what's drawn, wherever that's turned to. */
+.handle.turn {
+	--off: -18px;
+	left: 50%;
+	top: var(--off);
+	border-radius: 50%;
+	cursor: grab;
+}
+.handle.turn[data-q="1"] {
+	left: calc(100% - var(--off));
+	top: 50%;
+}
+.handle.turn[data-q="2"] {
+	left: 50%;
+	top: calc(100% - var(--off));
+}
+.handle.turn[data-q="3"] {
+	left: var(--off);
+	top: 50%;
+}
+#overlay:has(.angle-badge:not([hidden])) .handle.turn {
+	cursor: grabbing;
+}
+.angle-badge {
+	position: absolute;
+	z-index: 3;
+	translate: 14px 14px;
+	padding: 2px 6px;
+	border-radius: var(--radius-control);
+	background: var(--select);
+	color: #fff;
+	font-size: 12px;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	pointer-events: none;
+}
+/* A line's ends, which move one at a time. */
+.handle.end {
+	border-radius: 50%;
+	cursor: crosshair;
+}
 /* Grabs a picture to move it inside its box, from its centre. */
 .pan {
 	position: absolute;
@@ -1210,6 +1259,13 @@ h3.section {
 }
 .prop-row :is(select, .dropdown, input, .segmented) {
 	color: var(--text);
+}
+/* Any angle typed, with the quarter turns as buttons under it. */
+.rotation-row input {
+	width: 5.5em;
+}
+.rotation-row .segmented {
+	grid-column: 2;
 }
 /* A row whose box is several lines tall keeps its name beside the first. */
 .prop-row.top {
@@ -1846,9 +1902,49 @@ button.link {
 	}
 }
 
-/* The list of elements opens beside the rail. */
-.layers-menu {
+/* The list of elements, and the shapes, open beside the rail. */
+.layers-menu,
+.shapes-menu {
 	position: relative;
+}
+.shapes-menu > .shapes {
+	position: absolute;
+	top: 0;
+	left: calc(100% + 10px);
+	z-index: 30;
+	display: flex;
+	flex-direction: column;
+	padding: 4px;
+	border: 1px solid var(--border);
+	border-radius: var(--radius-control);
+	background: var(--surface);
+	box-shadow: var(--shadow);
+}
+.shapes-menu .shapes button {
+	display: flex;
+	align-items: center;
+	justify-content: flex-start;
+	gap: var(--gap-control);
+	padding: 6px 12px 6px 8px;
+	border: 0;
+	border-radius: var(--radius-control);
+	background: none;
+	color: var(--text);
+	white-space: nowrap;
+	text-align: left;
+}
+.shapes-menu .shapes button:hover,
+.shapes-menu .shapes button:focus-visible {
+	background: var(--surface-2);
+}
+/* Line is picked: the next drag on the label draws one. */
+.shapes-menu.drawing > summary {
+	background: var(--surface-2);
+	box-shadow: inset 0 0 0 2px var(--select);
+}
+.overlay.drawing,
+.overlay.drawing .box {
+	cursor: crosshair;
 }
 .layers-menu > .layers {
 	position: absolute;
@@ -1908,10 +2004,14 @@ button.link {
 		border-top: 0;
 		border-left: 1px solid var(--border);
 	}
-	.layers-menu > .layers {
+	.layers-menu > .layers,
+	.shapes-menu > .shapes {
 		top: auto;
 		bottom: calc(100% + 10px);
 		left: 0;
+	}
+	.shapes-menu .shapes button {
+		min-height: 44px;
 	}
 	.canvas-tools {
 		top: 8px;
@@ -2053,6 +2153,9 @@ button.link {
 		width: 18px;
 		height: 18px;
 		margin: -9px 0 0 -9px;
+	}
+	.handle.turn {
+		--off: -26px;
 	}
 	.pan {
 		width: 24px;

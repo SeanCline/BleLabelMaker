@@ -1,13 +1,24 @@
 // The label's overlay: the printable-area guide and a box over each element, and what the
-// pointer does there: select, box-select, move, resize, pan and pinch-zoom a picture. The
+// pointer does there: select, box-select, move, resize, rotate, draw a line, pan and
+// pinch-zoom a picture. The
 // preview under it is canvas.js.
-import { LIMITS, printableArea, boundsOf, cableParts } from "../model.js";
+import {
+	LIMITS,
+	printableArea,
+	boundsOf,
+	cableParts,
+	createShape,
+	footprint,
+	normalAngle,
+	rotateTo,
+	tiltOf,
+} from "../model.js";
 import { localSize, quarterOf, QUARTER } from "../render.js";
 import { pictureFrame, pictureSize } from "../painters/image.js";
 import { clamp, round } from "../units.js";
 import { textOf } from "../text/richtext.js";
 import { snapTargets, snapMove, snapResize } from "../snap.js";
-import { $, el, focusBarField, DRAG_SLACK_PX } from "./dom.js";
+import { $, el, announce, focusBarField, DRAG_SLACK_PX } from "./dom.js";
 import { placeStyle, pct } from "./viewport.js";
 import { relayoutInline, startInlineEdit, onEditingChange } from "./inline-editor.js";
 import { onDrawn, scheduleCanvas } from "./canvas.js";
@@ -23,6 +34,7 @@ import {
 	updateElement,
 	updateElements,
 	elementById,
+	commit,
 	subscribe,
 } from "./store.js";
 
@@ -151,6 +163,20 @@ const renderCable = (label) => {
 const boxEls = new Map();
 
 /**
+ * A point on the label (mm) in an element's box, measured from its corner as if it weren't
+ * slanted: where it is on what's drawn.
+ */
+const inBox = (e, p) => {
+	const t = (-tiltOf(e) * Math.PI) / 180;
+	const dx = p.x - e.x - e.w / 2;
+	const dy = p.y - e.y - e.h / 2;
+	return {
+		x: e.w / 2 + dx * Math.cos(t) - dy * Math.sin(t),
+		y: e.h / 2 + dx * Math.sin(t) + dy * Math.cos(t),
+	};
+};
+
+/**
  * Where a picture's pan handle goes: on the picture's centre, kept inside the box, in mm from
  * the box's corner. Null when there's no room to pan it, or its size isn't known yet. `slack`
  * is the room in the picture's own frame (negative when it's cropped), and `turn` maps a
@@ -170,6 +196,64 @@ const panSpot = (e) => {
 	return { x: a * cx + c * cy + tx, y: b * cx + d * cy + ty, slack, turn: [a, b, c, d] };
 };
 
+const SNAP_TIPS = "Shift: steps of 22.5°. Alt: no snapping.";
+const HANDLE_SETS = {
+	box: () => [
+		...HANDLES.map((dir) => el("div", { className: "handle", dataset: { dir } })),
+		el("div", {
+			className: "handle turn",
+			title: `Drag to rotate. ${SNAP_TIPS}`,
+			dataset: { dir: "rotate" },
+		}),
+	],
+	line: () =>
+		["end-a", "end-b"].map((dir) =>
+			el("div", {
+				className: "handle end",
+				title: `Drag to move this end. ${SNAP_TIPS}`,
+				dataset: { dir },
+			}),
+		),
+};
+// Where a line's start and end are on its box, by its quarter turn: the line runs along the
+// middle of what's drawn, from its left to its right.
+const LINE_END_SPOTS = [
+	[
+		["0", "50%"],
+		["100%", "50%"],
+	],
+	[
+		["50%", "0"],
+		["50%", "100%"],
+	],
+	[
+		["100%", "50%"],
+		["0", "50%"],
+	],
+	[
+		["50%", "100%"],
+		["50%", "0"],
+	],
+];
+
+/**
+ * A line's two ends on the label (mm), from its start to its end, and how tall its box is
+ * across it.
+ * @param {import("../model.js").Element} e
+ */
+const lineEnds = (e) => {
+	const across = quarterOf(e) % 2 === 1;
+	const half = (across ? e.h : e.w) / 2;
+	const t = (e.rotation * Math.PI) / 180;
+	const cx = e.x + e.w / 2;
+	const cy = e.y + e.h / 2;
+	return {
+		a: { x: cx - half * Math.cos(t), y: cy - half * Math.sin(t) },
+		b: { x: cx + half * Math.cos(t), y: cy + half * Math.sin(t) },
+		grab: across ? e.w : e.h,
+	};
+};
+
 const syncBox = (e, label) => {
 	let box = boxEls.get(e.id);
 	if (!box) {
@@ -178,13 +262,23 @@ const syncBox = (e, label) => {
 	}
 	const isSel = isSelected(e.id);
 	box.classList.toggle("selected", isSel);
-	Object.assign(box.style, placeStyle(e, label));
-	const hasHandles = box.firstChild !== null;
-	// Resize handles only on a lone selection; a group moves but doesn't resize.
+	const tilt = tiltOf(e);
+	Object.assign(box.style, placeStyle(e, label), { rotate: tilt ? `${tilt}deg` : "" });
+	// Handles only on a lone selection; a group moves but doesn't resize. A line has one on
+	// each end instead, which is how it's drawn.
 	const wantHandles = e.id === state.selectedId;
-	if (wantHandles && !hasHandles)
-		box.append(...HANDLES.map((dir) => el("div", { className: "handle", dataset: { dir } })));
-	if (!wantHandles && hasHandles) box.replaceChildren();
+	const kind = !wantHandles ? "" : e.type === "shape" && e.shape === "line" ? "line" : "box";
+	if ((box.dataset.handles ?? "") !== kind) {
+		box.replaceChildren(...(HANDLE_SETS[kind]?.() ?? []));
+		box.dataset.handles = kind;
+	}
+	// Off the side that's the top of what's drawn, so it goes round with it while turning.
+	if (kind === "box") $(".turn", box).dataset.q = String(quarterOf(e));
+	if (kind === "line") {
+		const [a, b] = LINE_END_SPOTS[quarterOf(e)];
+		Object.assign($('[data-dir="end-a"]', box).style, { left: a[0], top: a[1] });
+		Object.assign($('[data-dir="end-b"]', box).style, { left: b[0], top: b[1] });
+	}
 	const spot = wantHandles && panSpot(e);
 	let pan = box.querySelector(".pan");
 	if (spot && !pan) {
@@ -241,7 +335,30 @@ const renderOverlay = () => {
 let drag = null;
 let dragSeq = 0;
 const marqueeEl = el("div", { className: "marquee", hidden: true });
-overlay.append(marqueeEl);
+// The angle, by the pointer, while turning something by its handle.
+const angleEl = el("div", { className: "angle-badge", hidden: true });
+overlay.append(marqueeEl, angleEl);
+
+// The Shapes menu's Line: the next drag on the label draws one, end to end.
+let lineTool = false;
+/** Arms (or disarms) drawing a line with the next drag on the label. */
+export const armLineTool = (on) => {
+	lineTool = on;
+	overlay.classList.toggle("drawing", on);
+	$("#shapesMenu").classList.toggle("drawing", on);
+	if (on) overlay.focus({ preventScroll: true });
+};
+// Before the page's own Esc, which would clear the selection too.
+document.addEventListener(
+	"keydown",
+	(ev) => {
+		if (ev.key !== "Escape" || !lineTool) return;
+		ev.stopPropagation();
+		armLineTool(false);
+		if (drag?.kind === "draw") drag = null;
+	},
+	true,
+);
 
 const overlayMm = (ev) => {
 	const rect = overlay.getBoundingClientRect();
@@ -265,6 +382,23 @@ overlay.addEventListener("pointerdown", (ev) => {
 	document.getSelection()?.removeAllRanges();
 	const additive = ev.shiftKey || ev.ctrlKey || ev.metaKey;
 	const at = overlayMm(ev);
+	if (lineTool) {
+		const grid = (v) => (ev.altKey ? round(v, 3) : Math.round(v / SNAP_MM) * SNAP_MM);
+		drag = {
+			kind: "draw",
+			fixed: { x: grid(at.x), y: grid(at.y) },
+			movingStart: false,
+			grab: LINE_GRAB_MM,
+			startX: ev.clientX,
+			startY: ev.clientY,
+			id: null,
+			group: `drag-${++dragSeq}`,
+			moved: false,
+		};
+		overlay.setPointerCapture(ev.pointerId);
+		ev.preventDefault();
+		return;
+	}
 	const boxEl = ev.target.closest(".box");
 	if (!boxEl) {
 		// Empty space: drag out a box to select what it touches.
@@ -274,6 +408,43 @@ overlay.addEventListener("pointerdown", (ev) => {
 		return;
 	}
 	const id = boxEl.dataset.id;
+	// Handles only show on a lone selection, so Shift held from the start is for snapping.
+	if (ev.target.dataset.dir?.startsWith("end-")) {
+		const { a, b, grab } = lineEnds(elementById(id));
+		const movingStart = ev.target.dataset.dir === "end-a";
+		drag = {
+			kind: "end",
+			id,
+			fixed: movingStart ? b : a,
+			movingStart,
+			grab,
+			startX: ev.clientX,
+			startY: ev.clientY,
+			group: `drag-${++dragSeq}`,
+			moved: false,
+		};
+		overlay.setPointerCapture(ev.pointerId);
+		ev.preventDefault();
+		return;
+	}
+	if (ev.target.dataset.dir === "rotate") {
+		const e = elementById(id);
+		const centre = { x: e.x + e.w / 2, y: e.y + e.h / 2 };
+		drag = {
+			kind: "rotate",
+			id,
+			startX: ev.clientX,
+			startY: ev.clientY,
+			centre,
+			from: Math.atan2(at.y - centre.y, at.x - centre.x),
+			orig: e,
+			group: `drag-${++dragSeq}`,
+			moved: false,
+		};
+		overlay.setPointerCapture(ev.pointerId);
+		ev.preventDefault();
+		return;
+	}
 	if (ev.target.dataset.dir === "pan" && !additive) {
 		// The dot is only ever on a picture.
 		const e = /** @type {import("../model.js").ImageElement} */ (elementById(id));
@@ -287,6 +458,7 @@ overlay.addEventListener("pointerdown", (ev) => {
 			orig: { panX: e.panX, panY: e.panY },
 			slack: spot.slack,
 			turn: spot.turn,
+			tilt: tiltOf(e),
 			group: `drag-${++dragSeq}`,
 			moved: false,
 		};
@@ -318,14 +490,16 @@ overlay.addEventListener("pointerdown", (ev) => {
 		startY: ev.clientY,
 		mmPerPx: at.mmPerPx,
 		orig: Object.fromEntries(moving.map((e) => [e.id, { x: e.x, y: e.y, w: e.w, h: e.h }])),
-		bounds: boundsOf(moving),
+		tilt: tiltOf(elementById(id)),
+		// What's slanted lines up by the upright box round it, which is what shows.
+		bounds: boundsOf(moving.map(footprint)),
 		group: `drag-${++dragSeq}`,
 		tapToType,
 		moved: false,
 		targets: snapTargets(
 			state.doc.label,
 			printableArea(state.doc.label),
-			state.doc.elements.filter((o) => !ids.includes(o.id)),
+			state.doc.elements.filter((o) => !ids.includes(o.id)).map(footprint),
 		),
 	};
 	overlay.setPointerCapture(ev.pointerId);
@@ -346,7 +520,10 @@ const updateMarquee = (ev) => {
 	marqueeEl.hidden = false;
 	Object.assign(marqueeEl.style, placeStyle(r, state.doc.label));
 	const touched = state.doc.elements
-		.filter((e) => e.x < r.x + r.w && e.x + e.w > r.x && e.y < r.y + r.h && e.y + e.h > r.y)
+		.filter((e) => {
+			const f = footprint(e);
+			return f.x < r.x + r.w && f.x + f.w > r.x && f.y < r.y + r.h && f.y + f.h > r.y;
+		})
 		.map((e) => e.id);
 	setSelection([...new Set([...drag.base, ...touched])]);
 };
@@ -376,7 +553,9 @@ const moveSelection = (dx, dy, free, grid, threshold) => {
  * to the middle and the edges.
  */
 const panPicture = (dx, dy, free, threshold) => {
-	// Into the picture's own frame, which a rotated box turns.
+	// Into the picture's own frame, which a slant and then a rotated box turn.
+	const t = (-drag.tilt * Math.PI) / 180;
+	[dx, dy] = [dx * Math.cos(t) - dy * Math.sin(t), dx * Math.sin(t) + dy * Math.cos(t)];
 	const [a, b, c, d] = drag.turn;
 	const along = (p, delta, slack) => {
 		if (Math.abs(slack) < 0.05) return p;
@@ -394,8 +573,144 @@ const panPicture = (dx, dy, free, threshold) => {
 	);
 };
 
+/** Angles a turn by the handle catches on: every 45°, within this many degrees. */
+const CATCH_DEG = 4;
+
+/** An angle as dragged: caught on every 45°, in steps of 22.5° with Shift, free with Alt. */
+const snapAngle = (deg, ev) => {
+	if (ev.shiftKey) return Math.round(deg / 22.5) * 22.5;
+	if (ev.altKey) return deg;
+	const diagonal = Math.round(deg / 45) * 45;
+	return Math.abs(deg - diagonal) < CATCH_DEG ? diagonal : Math.round(deg);
+};
+
+// A line's box is a little taller than the line, so it's easy to grab.
+const LINE_GRAB_MM = 2;
+
+/**
+ * A line from `a` to `b` (mm): a box along it, `grab` mm across, turned to its angle about
+ * its middle.
+ * @returns {Partial<import("../model.js").ShapeElement>}
+ */
+const lineBetween = (a, b, grab = LINE_GRAB_MM) => {
+	const length = Math.max(LIMITS.elementMinMm, Math.hypot(b.x - a.x, b.y - a.y));
+	const angle = (Math.atan2(b.y - a.y, b.x - a.x) * 180) / Math.PI;
+	const mx = (a.x + b.x) / 2;
+	const my = (a.y + b.y) / 2;
+	const flat = {
+		shape: /** @type {const} */ ("line"),
+		x: round(mx - length / 2, 3),
+		y: round(my - grab / 2, 3),
+		w: round(length, 3),
+		h: grab,
+		rotation: 0,
+	};
+	const { x, y, w, h, rotation } = rotateTo(/** @type {any} */ (flat), angle);
+	return { shape: "line", x, y, w, h, rotation };
+};
+
+/**
+ * Moves one end of a line to the pointer, the other staying put: drawing one (from where the
+ * drag started), or dragging an end of one.
+ */
+const dragLineEnd = (ev) => {
+	const at = overlayMm(ev);
+	const { fixed: start } = drag;
+	const free = ev.altKey;
+	const grid = (v) => (free ? round(v, 3) : Math.round(v / SNAP_MM) * SNAP_MM);
+	let end = { x: grid(at.x), y: grid(at.y) };
+	const angle = (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI;
+	if (!free) {
+		// On the angle it catches on, as far along it as the pointer is.
+		const caught = snapAngle(angle, ev);
+		const reach = Math.hypot(at.x - start.x, at.y - start.y);
+		const t = (caught * Math.PI) / 180;
+		end = { x: start.x + reach * Math.cos(t), y: start.y + reach * Math.sin(t) };
+	}
+	// The start stays the start, so the line keeps which way it runs.
+	const line = drag.movingStart
+		? lineBetween(end, start, drag.grab)
+		: lineBetween(start, end, drag.grab);
+	if (!drag.id) {
+		const e = createShape(state.doc, line);
+		drag.id = e.id;
+		commit(
+			{ ...state.doc, elements: [...state.doc.elements, e] },
+			{ group: drag.group, selectedIds: [e.id] },
+		);
+	} else updateElement(drag.id, line, drag.group);
+	angleEl.hidden = false;
+	const length = Math.hypot(end.x - start.x, end.y - start.y);
+	angleEl.textContent = `${round(length, 1)} mm · ${normalAngle(line.rotation)}°`;
+	const { widthMm, heightMm } = state.doc.label;
+	Object.assign(angleEl.style, { left: pct(at.x, widthMm), top: pct(at.y, heightMm) });
+};
+
+/** A click with the line tool, rather than a drag: a line across, half the printable width. */
+const clickLine = (at) => {
+	const a = printableArea(state.doc.label);
+	const half = a.w / 4;
+	const y = clamp(at.y, a.y, a.y + a.h);
+	const x = clamp(at.x, a.x + half, a.x + a.w - half);
+	const e = createShape(state.doc, lineBetween({ x: x - half, y }, { x: x + half, y }));
+	commit({ ...state.doc, elements: [...state.doc.elements, e] }, { selectedIds: [e.id] });
+	return e;
+};
+
+/**
+ * Turns the lone selection by its round handle: by how far the pointer has gone round the
+ * box's centre. It catches on quarter turns and diagonals; Shift steps by 22.5°, Alt is free.
+ */
+const turnElement = (ev) => {
+	const at = overlayMm(ev);
+	const { centre, orig } = drag;
+	const swept = (Math.atan2(at.y - centre.y, at.x - centre.x) - drag.from) * (180 / Math.PI);
+	const { rotation, x, y, w, h } = rotateTo(orig, snapAngle(orig.rotation + swept, ev));
+	updateElement(drag.id, { rotation, x, y, w, h }, drag.group);
+	angleEl.hidden = false;
+	angleEl.textContent = `${normalAngle(rotation)}°`;
+	const { widthMm, heightMm } = state.doc.label;
+	Object.assign(angleEl.style, { left: pct(at.x, widthMm), top: pct(at.y, heightMm) });
+};
+
+/**
+ * Resizes a slanted element along its own sides, keeping the opposite side where it was.
+ * Guides are upright, so they don't apply; sizes still go by the grid.
+ */
+const resizeSlanted = (dx, dy, free) => {
+	const o = drag.orig[drag.id];
+	const min = LIMITS.elementMinMm;
+	const t = (drag.tilt * Math.PI) / 180;
+	const cos = Math.cos(t);
+	const sin = Math.sin(t);
+	// The pointer's movement along the box's own sides.
+	const lx = dx * cos + dy * sin;
+	const ly = -dx * sin + dy * cos;
+	const step = (v) => (free ? v : Math.round(v / SNAP_MM) * SNAP_MM);
+	// The sides, from the box's centre.
+	let [left, right, top, bottom] = [-o.w / 2, o.w / 2, -o.h / 2, o.h / 2];
+	if (drag.dir.includes("e")) right = left + Math.max(min, step(o.w + lx));
+	if (drag.dir.includes("w")) left = right - Math.max(min, step(o.w - lx));
+	if (drag.dir.includes("s")) bottom = top + Math.max(min, step(o.h + ly));
+	if (drag.dir.includes("n")) top = bottom - Math.max(min, step(o.h - ly));
+	const w = right - left;
+	const h = bottom - top;
+	// The box's centre moves along its slanted sides.
+	const mx = (left + right) / 2;
+	const my = (top + bottom) / 2;
+	const cx = o.x + o.w / 2 + mx * cos - my * sin;
+	const cy = o.y + o.h / 2 + mx * sin + my * cos;
+	activeGuides = [];
+	updateElement(
+		drag.id,
+		{ x: round(cx - w / 2, 3), y: round(cy - h / 2, 3), w: round(w, 3), h: round(h, 3) },
+		drag.group,
+	);
+};
+
 /** Resizes the lone selection by its dragged handle, snapping each moved edge. */
 const resizeElement = (dx, dy, free, grid, threshold) => {
+	if (drag.tilt) return resizeSlanted(dx, dy, free);
 	const o = drag.orig[drag.id];
 	const min = LIMITS.elementMinMm;
 	let { x, y, w, h } = o;
@@ -450,6 +765,8 @@ overlay.addEventListener("pointermove", (ev) => {
 	const dx = (ev.clientX - drag.startX) * drag.mmPerPx;
 	const dy = (ev.clientY - drag.startY) * drag.mmPerPx;
 	const threshold = GUIDE_PX * drag.mmPerPx;
+	if (drag.kind === "rotate") return turnElement(ev);
+	if (drag.kind === "draw" || drag.kind === "end") return dragLineEnd(ev);
 	if (drag.kind === "move") return moveSelection(dx, dy, free, grid, threshold);
 	if (drag.kind === "pan") return panPicture(dx, dy, free, threshold);
 	resizeElement(dx, dy, free, grid, threshold);
@@ -457,11 +774,17 @@ overlay.addEventListener("pointermove", (ev) => {
 
 const endDrag = () => {
 	if (!drag) return;
+	if (drag.kind === "draw") {
+		armLineTool(false);
+		const e = drag.moved ? elementById(drag.id) : clickLine(drag.fixed);
+		if (e) announce("Added a line");
+	}
 	const wasClick = drag.kind === "marquee" && !drag.moved;
 	const tapped = drag.tapToType && !drag.moved ? drag.id : null;
 	if (wasClick && !drag.additive) select(null);
 	drag = null;
 	marqueeEl.hidden = true;
+	angleEl.hidden = true;
 	activeGuides = [];
 	renderOverlay();
 	history.seal();
@@ -487,9 +810,9 @@ const zoomPicture = (e, to, clientX, clientY) => {
 	const local = localSize(quarter, e);
 	// Into the picture's own frame. A quarter turn's inverse is its transpose.
 	const [a, b, c, d, tx, ty] = QUARTER[quarter](e.w, e.h);
-	const at = overlayMm({ clientX, clientY });
-	const lx = at.x - e.x - tx;
-	const ly = at.y - e.y - ty;
+	const at = inBox(e, overlayMm({ clientX, clientY }));
+	const lx = at.x - tx;
+	const ly = at.y - ty;
 	const p = { x: a * lx + b * ly, y: c * lx + d * ly };
 	const before = pictureFrame(e, local, size);
 	const after = pictureFrame({ ...e, zoom }, local, size);

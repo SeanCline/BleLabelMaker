@@ -462,6 +462,7 @@ test("inline editing follows the label's lines: wrapping, rotation, stacking", a
 
 test("shapes, rotation and white-on-black text print exactly as previewed", async () => {
 	const page = await env.open();
+	await page.click("#shapesMenu > summary");
 	await page.click("#addShape");
 	let s = await appState(page);
 	assert.equal(s.doc.elements.at(-1).type, "shape");
@@ -483,6 +484,109 @@ test("shapes, rotation and white-on-black text print exactly as previewed", asyn
 	await openSettings(page);
 	await page.click('#textProps [data-prop="invert"]');
 	assert.equal((await appState(page)).doc.elements[0].invert, true);
+
+	await redraw(page);
+	await printVirtual(page);
+	assert.equal(await previewMatchesPrint(page), true);
+	assert.deepEqual(page.errors, []);
+});
+
+test("Line draws a line by dragging; the round handle and the angle box turn things any amount", async () => {
+	const page = await env.open();
+	const last = async () => (await appState(page)).doc.elements.at(-1);
+	const count = async () => (await appState(page)).doc.elements.length;
+	const label = await page.$eval("#overlay", (o) => o.getBoundingClientRect().toJSON());
+	const at = (fx, fy) => [label.x + label.width * fx, label.y + label.height * fy];
+
+	// Down the label, a little off upright: it catches on upright.
+	await page.click("#shapesMenu > summary");
+	await page.click("#drawLine");
+	assert.equal(await page.$eval("#shapesMenu", (d) => d.open), false, "picking it closes it");
+	const before = await count();
+	await page.mouse.move(...at(0.3, 0.15));
+	await page.mouse.down();
+	await page.mouse.move(...at(0.302, 0.85), { steps: 8 });
+	assert.match(await page.$eval(".angle-badge", (b) => b.textContent), /mm · 90°$/);
+	await page.mouse.up();
+	let e = await last();
+	assert.equal(await count(), before + 1);
+	assert.deepEqual([e.shape, e.rotation, e.w], ["line", 90, 2], "a line turned on its side");
+	assert.ok(Math.abs(e.h - 0.7 * 12) < 0.6, `as long as the drag (${e.h} mm)`);
+	assert.equal((await appState(page)).selectedIds[0], e.id);
+	assert.equal(await page.$eval("#overlay", (o) => o.classList.contains("drawing")), false);
+
+	// Its ends are its handles. The top one stays put while the bottom one swings out, in
+	// steps of 22.5° with Shift.
+	const ends = (l) => {
+		const half = (Math.round(l.rotation / 90) % 2 ? l.h : l.w) / 2;
+		const t = (l.rotation * Math.PI) / 180;
+		const [cx, cy] = [l.x + l.w / 2, l.y + l.h / 2];
+		return [cx - half * Math.cos(t), cy - half * Math.sin(t)].map((v) => Math.round(v * 100));
+	};
+	assert.equal(await page.$$eval(".box.selected .handle", (h) => h.length), 2);
+	const top = ends(e);
+	const tip = await (await page.$('.box.selected [data-dir="end-b"]')).boundingBox();
+	await page.keyboard.down("Shift");
+	await page.mouse.move(tip.x + tip.width / 2, tip.y + tip.height / 2);
+	await page.mouse.down();
+	await page.mouse.move(tip.x + 150, tip.y, { steps: 6 });
+	await page.mouse.up();
+	await page.keyboard.up("Shift");
+	e = await last();
+	assert.equal(e.rotation % 22.5, 0, `${e.rotation}°`);
+	assert.ok(e.rotation > 0 && e.rotation < 90, `swung out: ${e.rotation}°`);
+	assert.deepEqual(ends(e), top);
+
+	// Esc puts the tool down; a drag then selects as usual.
+	await page.click("#shapesMenu > summary");
+	await page.click("#drawLine");
+	await page.keyboard.press("Escape");
+	assert.equal(await page.$eval("#overlay", (o) => o.classList.contains("drawing")), false);
+	assert.equal(await count(), before + 1);
+
+	// A click rather than a drag puts a line across there.
+	await page.click("#shapesMenu > summary");
+	await page.click("#drawLine");
+	await page.mouse.click(...at(0.5, 0.5));
+	e = await last();
+	assert.equal(await count(), before + 2);
+	assert.deepEqual([e.shape, e.rotation], ["line", 0]);
+
+	// Anything else turns by the round handle off its top: round the box's centre from it, a
+	// twelfth of a turn clockwise.
+	await page.click("#shapesMenu > summary");
+	await page.click("#addCircle");
+	const centre = await page.$eval(".box.selected", (b) => {
+		const r = b.getBoundingClientRect();
+		return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+	});
+	const grip = await (await page.$(".box.selected .turn")).boundingBox();
+	const from = { x: grip.x + grip.width / 2, y: grip.y + grip.height / 2 };
+	const reach = centre.y - from.y;
+	await page.mouse.move(from.x, from.y);
+	await page.mouse.down();
+	const to = {
+		x: centre.x + reach * Math.sin(Math.PI / 6),
+		y: centre.y - reach * Math.cos(Math.PI / 6),
+	};
+	await page.mouse.move(to.x, to.y, { steps: 8 });
+	assert.equal(
+		await page.$eval(".angle-badge", (b) => b.textContent),
+		`${(await last()).rotation}°`,
+	);
+	await page.mouse.up();
+	e = await last();
+	assert.ok(Math.abs(e.rotation - 30) <= 1, `turned to ${e.rotation}°`);
+	assert.equal(await page.$eval(".angle-badge", (b) => b.hidden), true);
+	assert.equal(await page.$eval(".box.selected", (b) => b.style.rotate), `${e.rotation}deg`);
+
+	// Typed: past the diagonal the box lies the other way, slanted back.
+	await openSettings(page);
+	await typeInto(page, "#rotationInput", "120");
+	e = await last();
+	assert.equal(e.rotation, 120);
+	assert.equal(await page.$eval(".box.selected", (b) => b.style.rotate), "30deg");
+	assert.equal(await page.$eval(".box.selected .turn", (h) => h.dataset.q), "1");
 
 	await redraw(page);
 	await printVirtual(page);
@@ -943,6 +1047,7 @@ test("the font list shows each face, ends with a request for one, and has no str
 		window.open = (...args) => (window.opened.push(args), null);
 	});
 	// The bar's list is synced for a shape too, which has no font to show.
+	await page.click("#shapesMenu > summary");
 	await page.click("#addShape");
 	await openElements(page);
 	await page.click("#layers li:last-child");

@@ -133,7 +133,13 @@ test("shapes validate and round-trip", () => {
 	doc.elements.push(createShape(doc, { shape: "ellipse", fill: true, rotation: 90 }));
 	const back = parse(serialize(doc));
 	assert.deepEqual(back.doc, doc);
-	rejects((r) => (r.elements[0].rotation = 45), /rotation/);
+	rejects((r) => (r.elements[0].rotation = "45"), /rotation/);
+	rejects((r) => (r.elements[0].rotation = 400), /rotation/);
+	const slanted = JSON.parse(serialize(doc));
+	slanted.elements[0].rotation = 32.5;
+	slanted.elements[1].rotation = -90;
+	const opened = parse(JSON.stringify(slanted)).doc.elements;
+	assert.deepEqual([opened[0].rotation, opened[1].rotation], [32.5, 270]);
 	const raw = JSON.parse(serialize(doc));
 	raw.elements[3].strokeMm = 0;
 	assert.throws(() => parse(JSON.stringify(raw)), /line thickness/);

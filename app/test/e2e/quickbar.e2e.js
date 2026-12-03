@@ -157,6 +157,7 @@ test("each kind of element gets its own bar, and new ones start where their cont
 	await page.keyboard.type("example.com/jam");
 	assert.equal((await appState(page)).doc.elements.at(-1).data, "https://example.com/jam");
 
+	await page.click("#shapesMenu > summary");
 	await page.click("#addShape");
 	const plain = await labelPixels(page);
 	await page.click('#quickbar [data-qb="shape"] [data-prop="fill"]');
@@ -203,6 +204,7 @@ test("with nothing selected, the bar's place says what to do", async () => {
 		await page.$eval("#emptyHint", (h) => h.textContent.trim()),
 		"The canvas is empty. Add an element like text or a shape to continue editing.",
 	);
+	await page.click("#shapesMenu > summary");
 	await page.click("#addShape");
 	assert.equal(await visible(page, "#emptyHint"), false);
 	assert.equal(await visible(page, "#quickbar"), true);

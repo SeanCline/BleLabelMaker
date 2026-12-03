@@ -6,6 +6,7 @@
 // textarea's own caret, which drifted wherever its wrapping differed from the label's.
 
 import { layoutTextBox, localSize, quarterOf, QUARTER } from "../render.js";
+import { tiltOf } from "../model.js";
 import {
 	caretMap,
 	caretAt,
@@ -80,7 +81,10 @@ const positionInline = (e) => {
 		box,
 		dot,
 	});
-	Object.assign(inline.frame.style, placeStyle(e, state.doc.label));
+	const tilt = tiltOf(e);
+	Object.assign(inline.frame.style, placeStyle(e, state.doc.label), {
+		rotate: tilt ? `${tilt}deg` : "",
+	});
 	// The element's local frame inside its box, turned as the renderer turns it.
 	const [a, b, c, d, tx, ty] = QUARTER[quarter](box.w, box.h);
 	Object.assign(inline.local.style, {
@@ -196,9 +200,14 @@ const moveCaret = (index, extend) => {
 /** The caret position under a pointer event, through the element's rotation. */
 const indexFromEvent = (ev) => {
 	const { frame, box, quarter, map } = inline;
+	// From the centre, which a slant doesn't move, back through the slant; the frame's own
+	// size is before it.
 	const rect = frame.getBoundingClientRect();
-	const x = ((ev.clientX - rect.left) / rect.width) * box.w;
-	const y = ((ev.clientY - rect.top) / rect.height) * box.h;
+	const t = (-tiltOf(elementById(inline.id)) * Math.PI) / 180;
+	const dx = ev.clientX - (rect.left + rect.width / 2);
+	const dy = ev.clientY - (rect.top + rect.height / 2);
+	const x = ((dx * Math.cos(t) - dy * Math.sin(t)) / frame.offsetWidth + 0.5) * box.w;
+	const y = ((dx * Math.sin(t) + dy * Math.cos(t)) / frame.offsetHeight + 0.5) * box.h;
 	const [lx, ly] = toLocal(quarter, box.w, box.h, x, y);
 	return indexAt(map, lx, ly);
 };

@@ -22,7 +22,10 @@ const ICONS = [
 	"table",
 	// Adding elements, and the list of them
 	"type",
+	"shapes",
 	"square",
+	"circle",
+	"minus",
 	"barcode",
 	"qr-code",
 	"image",

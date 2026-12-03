@@ -42,6 +42,10 @@ test("a new label has no serious accessibility violations, menus open or not", a
 test("every element type selected has no serious violations", async () => {
 	const page = await env.open();
 	for (const add of ["#addText", "#addShape", "#addBarcode", "#addQr"]) {
+		if (add === "#addShape") {
+			await page.click("#shapesMenu > summary");
+			assert.deepEqual(await audit(page), [], "with the shapes open");
+		}
 		await page.click(add);
 		assert.deepEqual(await audit(page), [], `after ${add}`);
 	}
@@ -64,6 +68,7 @@ test("dialogs have no serious violations", async () => {
 test("keyboard only: pick elements in the list, rotate, nudge on the canvas, delete; with announcements", async () => {
 	const page = await env.open();
 	await page.click("#addQr");
+	await page.click("#shapesMenu > summary");
 	await page.click("#addShape");
 	const state = () => page.evaluate(() => JSON.parse(JSON.stringify(window.labelApp.state)));
 
@@ -150,7 +155,7 @@ test("the bar and the rail are toolbars: one Tab stop for their buttons, arrows 
 	const before = (await page.evaluate(() => window.labelApp.state.doc.elements[0])).x;
 	await page.focus("#addText");
 	await page.keyboard.press("ArrowDown");
-	assert.equal(await focused(), "Add a shape");
+	assert.equal(await focused(), "Shapes");
 	await page.keyboard.press("End");
 	assert.equal(await focused(), "Elements");
 	assert.equal(

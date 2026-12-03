@@ -128,13 +128,19 @@ const renderList = () => {
 				el(
 					"div",
 					{ className: "entry-actions row" },
-					el("button", { dataset: { action: "open" } }, "Open"),
+					el(
+						"button",
+						{ dataset: { action: "open" }, title: "Open in editor" },
+						icon("pencil"),
+						"Open",
+					),
 					el(
 						"button",
 						{
 							dataset: { action: "print" },
 							title: "Open and print with the current copies setting",
 						},
+						icon("printer"),
 						"Print again",
 					),
 					el(
@@ -145,7 +151,7 @@ const renderList = () => {
 							title: "Remove from history",
 							"aria-label": "Remove from history",
 						},
-						icon("x"),
+						icon("trash-2"),
 					),
 				),
 			);

@@ -5,7 +5,7 @@ import {
 	FIRST_LINE_SCALES,
 	LIMITS,
 	QR_LEVELS,
-	ROTATIONS,
+	normalAngle,
 	CABLE_TAILS,
 	SHAPES,
 	VALIGN,
@@ -180,7 +180,7 @@ const checkElement = (raw, where) => {
 		y: num(e.y, `${where} y`, [-1000, 1000]),
 		w: num(e.w, `${where} width`, [LIMITS.elementMinMm, 1000]),
 		h: num(e.h, `${where} height`, [LIMITS.elementMinMm, 1000]),
-		rotation: oneOf(e.rotation, ROTATIONS, `${where} rotation`),
+		rotation: normalAngle(num(e.rotation, `${where} rotation`, [-360, 360])),
 	};
 	if (e.type === "text") {
 		const element = /** @type {import("./model.js").TextElement} */ ({

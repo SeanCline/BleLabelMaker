@@ -133,7 +133,11 @@ bottom of the font list asks for a Google Font to be added.
   - Undo/redo: Ctrl+Z / Ctrl+Y
   - Delete the selected element: Del
   - Nudge: arrow keys (hold Shift for 1 mm)
-  - Rotate the selected element: R
+  - Rotate the selected element: R a quarter turn, or drag its round handle to any angle
+    (it catches on quarter turns and diagonals; hold Shift for steps of 22.5°). Type an
+    exact angle under More.
+  - Draw a line: Shapes → Line, then drag across the label. Drag either end of a selected
+    line to move it; Shift steps by 22.5°.
   - Turn off snapping while dragging: hold Alt
 - **Save / Open** (in the _File_ menu, with New, Share and History): Save downloads a `.label` file (JSON). Open restores the
   label and editor exactly as they were saved. You can also drag a `.label`

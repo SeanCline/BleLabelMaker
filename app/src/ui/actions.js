@@ -31,7 +31,7 @@ import {
 	elementById,
 } from "./store.js";
 import { startInlineEdit } from "./inline-editor.js";
-import { labelPointAt } from "./stage.js";
+import { armLineTool, labelPointAt } from "./stage.js";
 import { rovingToolbar } from "./toolbar.js";
 
 /**
@@ -43,7 +43,7 @@ import { rovingToolbar } from "./toolbar.js";
  */
 let lastTurn = null;
 
-/** Turns each element a quarter turn (or three) about its own centre, as one undo step. */
+/** Turns each element by `deltaDeg` about its own centre, as one undo step. */
 export const rotateElements = (els, deltaDeg) => {
 	// Any other change since makes new element objects, which ends the run of turns.
 	const inRow = lastTurn?.to.length === els.length && els.every((e, i) => e === lastTurn.to[i]);
@@ -52,7 +52,7 @@ export const rotateElements = (els, deltaDeg) => {
 	const patches = {};
 	for (const e of from) {
 		const { rotation, x, y, w, h } = clampToLabel(
-			rotateTo(e, /** @type {0|90|180|270} */ ((e.rotation + turned) % 360)),
+			rotateTo(e, e.rotation + turned),
 			state.doc.label,
 		);
 		patches[e.id] = { rotation, x, y, w, h };
@@ -108,7 +108,19 @@ let replacing = null;
 // Where a picture dragged from the rail was dropped, while its file is being picked.
 let droppedAt = null;
 
-/** What each of the rail's buttons adds: centred, or at `at` (mm) when dragged there. */
+// The shapes in the rail's Shapes menu, each a size to start at in the printable area `a`.
+// Lines are drawn instead (stage.js).
+const SHAPE_STARTS = {
+	// A click's fills the label, to draw a border; a dropped one would have nowhere to go at
+	// that size, so it's half as big.
+	rect: (a, at) => (at ? halfBox(at) : { ...a }),
+	ellipse: (a, at) => centred(Math.min(a.w, a.h), Math.min(a.w, a.h), at),
+};
+
+/**
+ * What each of the rail's buttons adds: centred, or at `at` (mm) when dragged there.
+ * @type {Record<string, (at: {x: number, y: number} | null, button?: HTMLElement) => void>}
+ */
 const ADD = {
 	text: (at) => {
 		const e = createText(state.doc, { ...halfBox(at), text: "Text", fit: true });
@@ -116,11 +128,11 @@ const ADD = {
 		// Straight to typing on it, with the placeholder selected to type over.
 		startInlineEdit(e.id);
 	},
-	// A click's fills the label, to draw a border; a dropped one would have nowhere to go at
-	// that size, so it's half as big.
-	shape: (at) => {
+	shape: (at, button) => {
+		const kind = button?.dataset.shape ?? "rect";
 		const a = printableArea(state.doc.label);
-		addElement(createShape(state.doc, at ? halfBox(at) : { ...a }));
+		addElement(createShape(state.doc, { shape: kind, ...SHAPE_STARTS[kind](a, at) }));
+		shapesMenu.open = false;
 	},
 	barcode: (at) => {
 		const a = printableArea(state.doc.label);
@@ -143,8 +155,14 @@ const ADD = {
 		$("#imageFile").click();
 	},
 };
+const shapesMenu = /** @type {HTMLDetailsElement} */ ($("#shapesMenu"));
 for (const button of $$(".rail [data-add]"))
-	button.addEventListener("click", () => ADD[button.dataset.add](null));
+	button.addEventListener("click", () => ADD[button.dataset.add](null, button));
+$("#drawLine").addEventListener("click", () => {
+	shapesMenu.open = false;
+	armLineTool(true);
+	announce("Drag on the label to draw a line. Esc cancels.");
+});
 
 /** Adds an image file as a new element, sized to fit the printable area. */
 export const addImageFile = async (file, at = null) => {
@@ -228,7 +246,7 @@ rail.addEventListener("pointerup", (ev) => {
 	drag.button.addEventListener("click", swallow, { capture: true, once: true });
 	setTimeout(() => drag.button.removeEventListener("click", swallow, { capture: true }));
 	const at = drag.cancelled ? null : labelPointAt(ev.clientX, ev.clientY);
-	if (at) ADD[drag.button.dataset.add](at);
+	if (at) ADD[drag.button.dataset.add](at, drag.button);
 });
 
 rail.addEventListener("pointercancel", endRailDrag);

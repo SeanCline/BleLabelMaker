@@ -1,5 +1,14 @@
 import { dotScale } from "./units.js";
-import { LIMITS, MARGIN, cableParts, textFillsLabel, withLength } from "./model.js";
+import {
+	LIMITS,
+	MARGIN,
+	cableParts,
+	footprint,
+	quarterOf,
+	textFillsLabel,
+	tiltOf,
+	withLength,
+} from "./model.js";
 import { threshold } from "./raster.js";
 import { makeCanvas } from "./painters/common.js";
 import { layoutTextBox, drawText } from "./painters/text.js";
@@ -7,7 +16,7 @@ import { drawShape } from "./painters/shapes.js";
 import { drawBarcode, drawQr } from "./painters/codes.js";
 import { drawImageElement } from "./painters/image.js";
 
-export { layoutTextBox };
+export { layoutTextBox, quarterOf };
 
 // Measures text for contentLengthMm. Created on first use, so importing this module needs no DOM.
 let lengthCanvasCtx = null;
@@ -48,7 +57,14 @@ export const contentLengthMm = (doc, dots = dotScale()) => {
 		);
 		mm = dots.toMm(widest) + 2 * MARGIN.x;
 	} else {
-		mm = Math.max(0, ...doc.elements.map((e) => e.x + e.w)) + MARGIN.x;
+		mm =
+			Math.max(
+				0,
+				...doc.elements.map((e) => {
+					const f = footprint(e);
+					return f.x + f.w;
+				}),
+			) + MARGIN.x;
 	}
 	const [lo, hi] = LIMITS.labelWidthMm;
 	return Math.min(hi, Math.max(lo, Math.ceil(mm)));
@@ -74,8 +90,6 @@ export const QUARTER = [
 	(_w, h) => [0, -1, 1, 0, 0, h],
 ];
 
-/** An element's quarter turns, clockwise: 0 to 3. */
-export const quarterOf = (e) => ((e.rotation ?? 0) / 90) % 4;
 /** The element's own frame inside a box, which a quarter turn lays across it. */
 export const localSize = (quarter, box) =>
 	quarter % 2 ? { w: box.h, h: box.w } : { w: box.w, h: box.h };
@@ -86,8 +100,10 @@ export const localSize = (quarter, box) =>
 const elementCache = new Map();
 const ELEMENT_CACHE_SIZE = 64;
 const imageIds = new Map();
+// A slant is applied when the drawing is placed, so turning one by the handle redraws nothing.
 const cacheKey = (e, box, dots) => {
-	const { id: _id, x: _x, y: _y, ...look } = e;
+	const { id: _id, x: _x, y: _y, rotation: _r, ...look } = e;
+	look.quarter = quarterOf(e);
 	if ("src" in look) {
 		if (!imageIds.has(look.src)) imageIds.set(look.src, imageIds.size);
 		look.src = imageIds.get(look.src);
@@ -109,7 +125,8 @@ export const clearRenderCache = () => {
  * canvas is exactly the bitmap that will be sent to the printer.
  *
  * Each element is drawn into its own canvas, snapped to whole dots, rotated in quarter
- * turns, optionally dithered, and then composited in z-order.
+ * turns, optionally dithered, and then composited in z-order, slanted by any rotation past
+ * its quarter turn.
  *
  * @param {import("./model.js").Doc} doc
  * @param {HTMLCanvasElement} canvas
@@ -156,7 +173,15 @@ export const renderLabel = async (doc, canvas, { dots = dotScale() } = {}) => {
 		if (drawn.fittedPx) fittedSizes.set(e.id, drawn.fittedPx / dots.pt(1));
 		if (drawn.warning) warnings.set(e.id, drawn.warning);
 		if (drawn.note) notes.set(e.id, drawn.note);
-		ctx.drawImage(drawn.canvas, box.x, box.y);
+		const tilt = tiltOf(e);
+		if (tilt) {
+			// Smoothed, then thresholded with the rest below, so slanted edges stay even.
+			ctx.save();
+			ctx.translate(box.x + box.w / 2, box.y + box.h / 2);
+			ctx.rotate((tilt * Math.PI) / 180);
+			ctx.drawImage(drawn.canvas, -box.w / 2, -box.h / 2);
+			ctx.restore();
+		} else ctx.drawImage(drawn.canvas, box.x, box.y);
 	}
 
 	const image = ctx.getImageData(0, 0, width, height);

@@ -1,10 +1,14 @@
 // Menus that drop down from a button (File, the printer, Print's options, the label size, the
-// list of elements): clicking away or Esc closes them, and picking from one is what it was
-// opened for. They're <details>, so opening is the browser's.
+// list of elements, the rail's shapes): clicking away or Esc closes them, and picking from one
+// is what it was opened for. They're <details>, so opening is the browser's.
 import { $, $$ } from "./dom.js";
 
 const layersMenu = /** @type {HTMLDetailsElement} */ ($("#layersMenu"));
-const menus = /** @type {HTMLDetailsElement[]} */ ([...$$("details.menu"), layersMenu]);
+const menus = /** @type {HTMLDetailsElement[]} */ ([
+	...$$("details.menu"),
+	layersMenu,
+	$("#shapesMenu"),
+]);
 
 document.addEventListener("pointerdown", (ev) => {
 	const t = /** @type {Element} */ (ev.target);

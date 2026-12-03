@@ -252,15 +252,20 @@ different lists.
   font on a layer of their own, dithered like a photo, instead of the outline
   emoji font; the letters stay a plain threshold.
 - `x/y/w/h` are in mm from the label's top-left, as you read the label. They
-  describe the element's box _after_ rotation, so the box is always
-  axis-aligned. Rotating a quarter turn swaps `w` and `h` around the centre.
-  The editor cuts a turned box down to the label if it no longer fits, and
-  counts turns in a row from before the first, so two make a half turn at the
-  original size.
-- `rotation` is 0, 90, 180 or 270 degrees clockwise. Only quarter turns are
-  supported, so one-dot lines and barcode bars stay exact on the printer's dot grid.
+  describe the element's box turned to the quarter turn nearest its `rotation`,
+  so the box is axis-aligned. Rotating across a diagonal swaps `w` and `h`
+  around the centre. The editor cuts a box turned by R down to the label if it
+  no longer fits, and counts turns in a row from before the first, so two make
+  a half turn at the original size.
+- `rotation` is any angle in degrees clockwise, 0 up to 360, to a tenth of a
+  degree (files may also say −360 to 0). The quarter turn nearest it is drawn
+  exactly on the printer's dot grid, so one-dot lines and barcode bars stay
+  sharp there; whatever's left (under 45° either way) slants the drawn box about
+  its centre, smoothed and then thresholded with the rest of the label. Guides
+  line a slanted element up by the upright box round it.
 - Shapes are `rect` (with optional rounded corners), `ellipse` or `line` (a
   horizontal bar through the middle of the box; rotate it for a vertical one).
+  The rail's Shapes menu adds each, and an upright line as a line turned 90°.
   Outlines are drawn entirely inside the box, at `strokeMm` thickness rounded
   to whole dots.
 - Barcodes (`"type": "barcode"`, with `data`, `symbology` = `CODE128` / `CODE39` /

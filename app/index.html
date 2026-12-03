@@ -354,15 +354,30 @@
 						>
 							<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#type" /></svg>
 						</button>
-						<button
-							id="addShape"
-							data-add="shape"
-							class="icon-button"
-							title="Add a box, circle or line"
-							aria-label="Add a shape"
-						>
-							<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#square" /></svg>
-						</button>
+						<details class="shapes-menu" id="shapesMenu">
+							<summary class="icon-button" title="Add a shape: a box, circle or line">
+								<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#shapes" /></svg
+								><span class="sr-only">Shapes</span>
+							</summary>
+							<div class="shapes" role="group" aria-label="Shapes">
+								<button id="addShape" data-add="shape" data-shape="rect" title="Add a box">
+									<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#square" /></svg>
+									Box
+								</button>
+								<button id="addCircle" data-add="shape" data-shape="ellipse" title="Add a circle">
+									<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#circle" /></svg>
+									Circle
+								</button>
+								<button
+									id="drawLine"
+									data-tool="line"
+									title="Then drag on the label, from one end of the line to the other"
+								>
+									<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#minus" /></svg>
+									Line
+								</button>
+							</div>
+						</details>
 						<button
 							id="addBarcode"
 							data-add="barcode"
@@ -810,7 +825,10 @@
 				></textarea>
 				<div class="row">
 					<span class="segmented">
-						<button id="batchHeadings" title="The first line names the columns, and isn't printed">
+						<button
+							id="batchHeadings"
+							title="First row is a header row that names each column, so it doesn't become a label."
+						>
 							<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#heading" /></svg>
 							Header row
 						</button>
@@ -1171,14 +1189,27 @@
 								>H <input type="number" data-prop="h" data-type="number" step="0.25" min="1"
 							/></label>
 						</div>
-						<div class="prop-row">
-							<span id="rotationLabel">Rotation</span>
+						<div class="prop-row rotation-row">
+							<label for="rotationInput" id="rotationLabel">Rotation</label>
+							<span class="with-unit">
+								<input
+									type="number"
+									id="rotationInput"
+									data-prop="rotation"
+									data-type="number"
+									min="-360"
+									max="360"
+									step="1"
+									title="Any angle, clockwise. Or drag the round handle on the label."
+								/>
+								°
+							</span>
 							<span
 								class="segmented fill"
 								data-radio="rotation"
 								data-radio-type="number"
 								role="group"
-								aria-labelledby="rotationLabel"
+								aria-label="Quarter turns"
 							>
 								<button data-value="0" title="Upright">0°</button>
 								<button data-value="90" title="Reads top to bottom">90°</button>
