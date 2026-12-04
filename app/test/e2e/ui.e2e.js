@@ -20,6 +20,9 @@ let env;
 before(async () => (env = await setup()));
 after(async () => env?.teardown());
 
+const visible = (page, selector) =>
+	page.$eval(selector, (n) => !n.closest("[hidden]") && n.getClientRects().length > 0);
+
 /** Compares the editor canvas with the newest virtual print, pixel for pixel. */
 const previewMatchesPrint = (page) =>
 	page.evaluate(() => {
@@ -652,11 +655,81 @@ test("Box and Circle are drawn by dragging; Shift makes them square, and keeps a
 	await typeInto(page, '#shapeProps [data-prop="sides"]', "6");
 	assert.equal((await last()).sides, 6);
 	await typeInto(page, '#shapeProps [data-prop="sides"]', "40");
-	assert.equal((await last()).sides, 12);
+	assert.equal((await last()).sides, 24);
 	await typeInto(page, '#shapeProps [data-prop="sides"]', "3");
 	await redraw(page);
 	await printVirtual(page);
 	assert.equal(await previewMatchesPrint(page), true);
+	assert.deepEqual(page.errors, []);
+});
+
+test("stars, shading, dashes and arrowheads print as previewed; a line's end catches on a box", async () => {
+	const page = await env.open();
+	const last = async () => (await appState(page)).doc.elements.at(-1);
+	const label = await page.$eval("#overlay", (o) => o.getBoundingClientRect().toJSON());
+	const { widthMm } = (await appState(page)).doc.label;
+	const pxPerMm = label.width / widthMm;
+	const at = (fx, fy) => [label.x + label.width * fx, label.y + label.height * fy];
+	const drag = async (from, to) => {
+		await page.mouse.move(...from);
+		await page.mouse.down();
+		await page.mouse.move(...to, { steps: 6 });
+		await page.mouse.up();
+	};
+	const tool = async (id) => {
+		await page.click("#shapesMenu > summary");
+		await page.click(id);
+	};
+
+	await tool("#addStar");
+	await drag(at(0.02, 0.1), at(0.2, 0.9));
+	let e = await last();
+	assert.deepEqual([e.shape, e.sides, e.valley], ["star", 5, 50]);
+	await openSettings(page);
+	assert.equal(await visible(page, '#shapeProps [data-show-for="rect"]'), false);
+	await typeInto(page, '#shapeProps [aria-label="Number of points"]', "8");
+	await typeInto(page, '#shapeProps [data-prop="valley"]', "30");
+	await page.select('#quickbar [data-prop="fill"]', "stripes");
+	e = await last();
+	assert.deepEqual([e.sides, e.valley, e.fill], [8, 30, "stripes"]);
+
+	await tool("#addShape");
+	await drag(at(0.6, 0.2), at(0.9, 0.8));
+	const box = await last();
+	await page.select('#quickbar [data-prop="dash"]', "dashed");
+	await page.select('#quickbar [data-prop="fill"]', "dots");
+	assert.deepEqual([(await last()).dash, (await last()).fill], ["dashed", "dots"]);
+
+	// Drawn to near the box's left side, the line ends on its middle, marked while dragging.
+	await tool("#drawLine");
+	const middle = [label.x + box.x * pxPerMm, label.y + (box.y + box.h / 2) * pxPerMm];
+	await page.mouse.move(...at(0.3, 0.5));
+	await page.mouse.down();
+	await page.mouse.move(middle[0] + 3, middle[1] + 2, { steps: 6 });
+	assert.equal(await visible(page, ".catch-point"), true);
+	await page.mouse.up();
+	assert.equal(await visible(page, ".catch-point"), false);
+	e = await last();
+	const t = (e.rotation * Math.PI) / 180;
+	const end = {
+		x: e.x + e.w / 2 + (e.w / 2) * Math.cos(t),
+		y: e.y + e.h / 2 + (e.w / 2) * Math.sin(t),
+	};
+	assert.ok(
+		Math.abs(end.x - box.x) < 0.01 && Math.abs(end.y - (box.y + box.h / 2)) < 0.01,
+		JSON.stringify(end),
+	);
+
+	// Arrowheads: the line's box grows across it to hold them, and back.
+	await page.select('#quickbar [data-prop="arrows"]', "both");
+	await typeInto(page, '#quickbar [data-prop="strokeMm"]', "1");
+	assert.equal((await last()).h, 3);
+	await page.select('#quickbar [data-prop="dash"]', "dotted");
+	await redraw(page);
+	await printVirtual(page);
+	assert.equal(await previewMatchesPrint(page), true);
+	await page.select('#quickbar [data-prop="arrows"]', "none");
+	assert.equal((await last()).h, 2);
 	assert.deepEqual(page.errors, []);
 });
 

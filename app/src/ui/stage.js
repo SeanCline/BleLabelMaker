@@ -4,8 +4,10 @@
 // preview under it is canvas.js.
 import {
 	LIMITS,
+	LINE_GRAB_MM,
 	printableArea,
 	boundsOf,
+	boxCorners,
 	cableParts,
 	createShape,
 	footprint,
@@ -17,7 +19,7 @@ import { localSize, quarterOf, QUARTER } from "../render.js";
 import { pictureFrame, pictureSize } from "../painters/image.js";
 import { clamp, round } from "../units.js";
 import { textOf } from "../text/richtext.js";
-import { snapTargets, snapMove, snapResize } from "../snap.js";
+import { snapTargets, snapMove, snapResize, catchPoint } from "../snap.js";
 import { $, el, announce, focusBarField, DRAG_SLACK_PX } from "./dom.js";
 import { describeElement } from "./describe.js";
 import { placeStyle, pct } from "./viewport.js";
@@ -338,14 +340,16 @@ let dragSeq = 0;
 const marqueeEl = el("div", { className: "marquee", hidden: true });
 // The angle, by the pointer, while turning something by its handle.
 const angleEl = el("div", { className: "angle-badge", hidden: true });
-overlay.append(marqueeEl, angleEl);
+// Where a line's end has caught on something.
+const catchEl = el("div", { className: "catch-point", hidden: true });
+overlay.append(marqueeEl, angleEl, catchEl);
 
 // The shape picked from the Shapes menu: the next drag on the label draws one.
-/** @type {"rect"|"ellipse"|"line"|null} */
+/** @type {"rect"|"star"|"ellipse"|"line"|null} */
 let tool = null;
 /**
  * Arms drawing a shape with the next drag on the label, or with null, puts the tool down.
- * @param {"rect"|"ellipse"|"line"|null} shape
+ * @param {"rect"|"star"|"ellipse"|"line"|null} shape
  */
 export const armShapeTool = (shape) => {
 	tool = shape;
@@ -392,10 +396,13 @@ overlay.addEventListener("pointerdown", (ev) => {
 	const at = overlayMm(ev);
 	if (tool) {
 		const grid = (v) => (ev.altKey ? round(v, 3) : Math.round(v / SNAP_MM) * SNAP_MM);
+		// A line starts where it's pressed on something, as it ends (see dragLineEnd).
+		const caught =
+			tool === "line" && !ev.altKey && catchPoint(at, catchOutlines(null), GUIDE_PX * at.mmPerPx);
 		drag = {
 			kind: "draw",
 			shape: tool,
-			fixed: { x: grid(at.x), y: grid(at.y) },
+			fixed: caught || { x: grid(at.x), y: grid(at.y) },
 			movingStart: false,
 			grab: LINE_GRAB_MM,
 			startX: ev.clientX,
@@ -592,9 +599,6 @@ const snapAngle = (deg, ev) => {
 	return Math.abs(deg - diagonal) < CATCH_DEG ? diagonal : Math.round(deg);
 };
 
-// A line's box is a little taller than the line, so it's easy to grab.
-const LINE_GRAB_MM = 2;
-
 /**
  * A line from `a` to `b` (mm): a box along it, `grab` mm across, turned to its angle about
  * its middle.
@@ -618,8 +622,44 @@ const lineBetween = (a, b, grab = LINE_GRAB_MM) => {
 };
 
 /**
+ * What a line's end can catch on: the label's edge and printable area, and the other elements,
+ * slant and all; a line by its two ends.
+ * @param {string | null} except the line being drawn or dragged
+ */
+const catchOutlines = (except) => {
+	const { label, elements } = state.doc;
+	const corners = ({ x, y, w, h }) => [
+		{ x, y },
+		{ x: x + w, y },
+		{ x: x + w, y: y + h },
+		{ x, y: y + h },
+	];
+	return [
+		corners({ x: 0, y: 0, w: label.widthMm, h: label.heightMm }),
+		corners(printableArea(label)),
+		...elements
+			.filter((e) => e.id !== except)
+			.map((e) => {
+				if (e.type !== "shape" || e.shape !== "line") return boxCorners(e);
+				const { a, b } = lineEnds(e);
+				return [a, b];
+			}),
+	];
+};
+
+/** Marks where a line's end caught (mm), or with null, that it didn't. */
+const showCatch = (p) => {
+	catchEl.hidden = !p;
+	if (!p) return;
+	const { widthMm, heightMm } = state.doc.label;
+	Object.assign(catchEl.style, { left: pct(p.x, widthMm), top: pct(p.y, heightMm) });
+};
+
+/**
  * Moves one end of a line to the pointer, the other staying put: drawing one (from where the
- * drag started), or dragging an end of one.
+ * drag started), or dragging an end of one. It catches on what's near (catchPoint): a
+ * corner, a middle or a centre over its angle, else a side, where its angle crosses one
+ * while that's on a step.
  */
 const dragLineEnd = (ev) => {
 	const at = overlayMm(ev);
@@ -628,13 +668,23 @@ const dragLineEnd = (ev) => {
 	const grid = (v) => (free ? round(v, 3) : Math.round(v / SNAP_MM) * SNAP_MM);
 	let end = { x: grid(at.x), y: grid(at.y) };
 	const angle = (Math.atan2(end.y - start.y, end.x - start.x) * 180) / Math.PI;
+	let caught = null;
 	if (!free) {
 		// On the angle it catches on, as far along it as the pointer is.
-		const caught = snapAngle(angle, ev);
+		const stepped = snapAngle(angle, ev);
 		const reach = Math.hypot(at.x - start.x, at.y - start.y);
-		const t = (caught * Math.PI) / 180;
+		const t = (stepped * Math.PI) / 180;
 		end = { x: start.x + reach * Math.cos(t), y: start.y + reach * Math.sin(t) };
+		const onStep = ev.shiftKey || stepped % 45 === 0;
+		caught = catchPoint(
+			at,
+			catchOutlines(drag.id),
+			GUIDE_PX * at.mmPerPx,
+			onStep ? { from: start, angle: stepped, reach } : null,
+		);
+		end = caught ?? end;
 	}
+	showCatch(caught);
 	// The start stays the start, so the line keeps which way it runs.
 	const line = drag.movingStart
 		? lineBetween(end, start, drag.grab)
@@ -696,7 +746,8 @@ const drawBox = (ev) => {
 
 /**
  * A click with a shape tool, rather than a drag, puts one there at a size to start from: a
- * box round the printable area (a border), a circle as tall as it, a line across half of it.
+ * box round the printable area (a border), a circle or star as tall as it, a line across
+ * half of it.
  */
 const clickShape = (shape, at) => {
 	const a = printableArea(state.doc.label);
@@ -712,6 +763,7 @@ const clickShape = (shape, at) => {
 	const x = clamp(at.x, a.x + half, a.x + a.w - half);
 	const props = {
 		rect: () => ({ shape, ...a }),
+		star: () => ({ shape, ...centredOn(side, side) }),
 		ellipse: () => ({ shape, ...centredOn(side, side) }),
 		line: () => lineBetween({ x: x - half, y }, { x: x + half, y }),
 	}[shape]();
@@ -886,6 +938,7 @@ const endDrag = () => {
 	drag = null;
 	marqueeEl.hidden = true;
 	angleEl.hidden = true;
+	catchEl.hidden = true;
 	activeGuides = [];
 	renderOverlay();
 	history.seal();

@@ -161,8 +161,11 @@ test("each kind of element gets its own bar, and new ones start where their cont
 	await page.click("#addShape");
 	await page.click("#overlay");
 	const plain = await labelPixels(page);
-	await page.click('#quickbar [data-qb="shape"] [data-prop="fill"]');
-	assert.equal((await appState(page)).doc.elements.at(-1).fill, true);
+	// Fill is a list of pictures: the second is solid.
+	const fill = '#quickbar .qb-pick:has([data-prop="fill"])';
+	await page.click(`${fill} .dropdown`);
+	await page.click(`${fill} .dropdown-option:nth-child(2)`);
+	assert.equal((await appState(page)).doc.elements.at(-1).fill, "solid");
 	assert.ok((await labelPixels(page)).black > plain.black);
 
 	// Several selected: aligning and spacing, and no More… (it's about one element).

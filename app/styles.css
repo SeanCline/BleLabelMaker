@@ -2188,3 +2188,30 @@ button.link {
 		clip-path: inset(50%);
 	}
 }
+
+/* A shape's fill, line style and arrows on the bar: a picture of the one picked, its name
+   said rather than shown, as the list beside it shows it. */
+.icon-dropdown .dropdown-face .dropdown-text {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.icon-dropdown {
+	gap: 2px;
+}
+
+/* Where a line's end has caught on a corner, middle, centre or side. */
+.catch-point {
+	position: absolute;
+	width: 10px;
+	height: 10px;
+	translate: -50% -50%;
+	border: 2px solid var(--guide);
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--guide) 25%, transparent);
+	pointer-events: none;
+	z-index: 3;
+}

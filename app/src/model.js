@@ -27,10 +27,14 @@ import { mapText, normalize } from "./text/richtext.js";
  *   vAlign: "top"|"middle"|"bottom", fit: boolean, invert: boolean, letterSpacingPt: number,
  *   underline: boolean, outline: boolean, stacked: boolean, firstLineScale: 1|1.5|2,
  *   ditherEmoji: boolean}} TextElement
- * @typedef {Box & {type: "shape", shape: "rect"|"ellipse"|"line", strokeMm: number,
- *   fill: boolean, radiusMm: number, sides: number}} ShapeElement sides: a "rect" is a
- *   regular polygon of this many sides (SHAPE_SIDES) stretched to fill its box, as an ellipse
- *   is a circle; 4 is a plain box.
+ * @typedef {Box & {type: "shape", shape: "rect"|"star"|"ellipse"|"line", strokeMm: number,
+ *   fill: "none"|"solid"|"stripes"|"dots"|"hatch", dash: "solid"|"dashed"|"dotted",
+ *   arrows: "none"|"end"|"start"|"both", radiusMm: number, sides: number, valley: number}}
+ *   ShapeElement sides: a "rect" is a regular polygon of this many sides (SHAPE_SIDES)
+ *   stretched to fill its box, as an ellipse is a circle; 4 is a plain box. A "star" has this
+ *   many points, and its valleys between them `valley` % of the way out to them. fill: what's
+ *   inside an outline (FILLS); dash: how the outline or line is drawn; arrows: which ends of
+ *   a line have heads, its start being where it was drawn from.
  * @typedef {Box & {type: "barcode", data: string,
  *   symbology: keyof typeof import("./codes/barcode.js").SYMBOLOGIES, showText: boolean,
  *   textFont: string}} BarcodeElement
@@ -64,6 +68,8 @@ export const LIMITS = {
 	elementMinMm: 1,
 	strokeMm: [0.125, 5],
 	radiusMm: [0, 20],
+	// A star's valleys, % of the way out to its points: a spiky burst up to a near polygon.
+	valley: [10, 90],
 	// How far a picture zooms past its fit or fill: 8× is a small crop of a big picture.
 	imageZoom: [1, 8],
 	// Embedded images are downscaled on import; this only stops pathological files.
@@ -78,9 +84,24 @@ export const VALIGN = ["top", "middle", "bottom"];
 export const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 // The quarter turns, which the panel offers as buttons; any angle in between is allowed too.
 export const ROTATIONS = [0, 90, 180, 270];
-export const SHAPES = ["rect", "ellipse", "line"];
-// Past a dozen, a polygon this small is hard to tell from a circle.
-export const SHAPE_SIDES = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+export const SHAPES = ["rect", "star", "ellipse", "line"];
+// Past a dozen a polygon this small is hard to tell from a circle, but a starburst of two
+// dozen points still reads as one.
+export const SHAPE_SIDES = Array.from({ length: 22 }, (_, i) => i + 3);
+// Shading rather than grey, which a printer of black dots can't do.
+export const FILLS = ["none", "solid", "stripes", "dots", "hatch"];
+export const DASHES = ["solid", "dashed", "dotted"];
+export const ARROWS = ["none", "end", "start", "both"];
+
+// A line's box is a little taller than the line, so it's easy to grab.
+export const LINE_GRAB_MM = 2;
+
+/** How wide (and long) an arrowhead is on a line this thick: big enough to see on a thin one. */
+export const arrowHeadMm = (strokeMm) => Math.max(1.5, 3 * strokeMm);
+
+/** How tall a line's box is across it: room for the line, and its arrowheads, to be grabbed. */
+export const lineAcrossMm = (e) =>
+	Math.max(LINE_GRAB_MM, e.arrows && e.arrows !== "none" ? arrowHeadMm(e.strokeMm) : e.strokeMm);
 export const QR_LEVELS = ["auto", "L", "M", "Q", "H"];
 export const IMAGE_MODES = ["dither", "threshold"];
 export const FIRST_LINE_SCALES = [1, 1.5, 2];
@@ -228,9 +249,14 @@ export const createShape = (doc, props = {}) => ({
 	rotation: 0,
 	shape: "rect",
 	strokeMm: 0.5,
-	fill: false,
-	radiusMm: 1,
-	sides: 4,
+	fill: "none",
+	dash: "solid",
+	arrows: "none",
+	// A star's rounded points would look blunt, and four of them isn't what "star" brings to
+	// mind.
+	radiusMm: props.shape === "star" ? 0 : 1,
+	sides: props.shape === "star" ? 5 : 4,
+	valley: 50,
 	...props,
 });
 
@@ -323,6 +349,26 @@ export const footprint = (e) => {
 	const w = e.w * cos + e.h * sin;
 	const h = e.w * sin + e.h * cos;
 	return { x: e.x + (e.w - w) / 2, y: e.y + (e.h - h) / 2, w, h };
+};
+
+/**
+ * An element's corners on the label, slant and all, clockwise from its box's top left.
+ * @param {Box} e
+ * @returns {{x: number, y: number}[]}
+ */
+export const boxCorners = (e) => {
+	const t = (tiltOf(e) * Math.PI) / 180;
+	const [cos, sin] = [Math.cos(t), Math.sin(t)];
+	const [cx, cy] = [e.x + e.w / 2, e.y + e.h / 2];
+	return [
+		[-1, -1],
+		[1, -1],
+		[1, 1],
+		[-1, 1],
+	].map(([sx, sy]) => {
+		const [dx, dy] = [(sx * e.w) / 2, (sy * e.h) / 2];
+		return { x: cx + dx * cos - dy * sin, y: cy + dx * sin + dy * cos };
+	});
 };
 
 /**

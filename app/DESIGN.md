@@ -142,8 +142,13 @@ Emoji.
 ## Fields and batches
 
 Text, barcode data and QR data can hold fields in braces (`src/fields.js`):
-dates with offsets and formats, the time, a counter `{n}` / `{n:000}`, and
-batch columns `{1}` or `{Heading}`. Unknown fields stay as typed, so a typo
+dates with offsets and formats (`iso`, `num`, or a `d`/`m`/`y` pattern), the
+time, a counter `{n}` / `{n:000}` with a step and offset (`{n*10+1}`) in
+digits, letters (`{n:A}`) or hex (`{x}`, `{X}`), and batch columns `{1}` or
+`{Heading}`. A built-in wins over a heading with the same name, so `{$Heading}`
+always means the column. The batch dialog lists a heading with the `$` only
+where it's needed. A step changes only what's printed; the counter itself still
+moves on by one per label. Unknown fields stay as typed, so a typo
 shows on the preview. The document always keeps the template.
 `fillDocument(doc, ctx)` gives the document as one label prints. The preview
 fills it for the batch row being viewed and the next counter value, except the
@@ -205,7 +210,8 @@ different lists.
 			"rotation": 0,
 			"shape": "rect",
 			"strokeMm": 0.5,
-			"fill": false,
+			"fill": "none",
+			"dash": "solid",
 			"radiusMm": 1
 		}
 	],
@@ -263,13 +269,25 @@ different lists.
   sharp there; whatever's left (under 45° either way) slants the drawn box about
   its centre, smoothed and then thresholded with the rest of the label. Guides
   line a slanted element up by the upright box round it.
-- Shapes are `rect` (with optional rounded corners), `ellipse` or `line` (a
-  horizontal bar through the middle of the box; rotate it for a vertical one).
-  A `rect` is a regular polygon of `sides` (3 to 12, 4 when absent) stretched to
-  fill its box as an ellipse is a circle, standing on a flat side; 4 is the box.
-  The rail's Shapes menu draws each by dragging on the label, or drops one where it's dragged to.
-  Outlines are drawn entirely inside the box, at `strokeMm` thickness rounded
-  to whole dots.
+- Shapes are `rect` or `star` (with optional rounded corners), `ellipse` or
+  `line` (a horizontal bar through the middle of the box, from its start on the
+  left; rotate it for a vertical one). A `rect` is a regular polygon of `sides`
+  (3 to 24, 4 when absent) stretched to fill its box as an ellipse is a circle,
+  standing on a flat side; 4 is the box. A `star` is the same polygon with twice
+  the corners, `sides` points with valleys between them `valley` % (10 to 90) of
+  the way out to them, pointing up. One tracer (`outlineOf` in `painters/shapes.js`)
+  draws all of them, so outlines, dashes and shading work the same on each.
+  The rail's Shapes menu draws each by dragging on the label, or drops one where
+  it's dragged to; a line's end catches on corners, the middles of sides, centres
+  and sides of what's near it (`catchPoint` in `snap.js`).
+  Outlines are the edge stroked twice `strokeMm` thick (rounded to whole dots)
+  and clipped to the shape, so they're entirely inside the box, and points
+  narrower than that are filled. `fill` is `none`, `solid`, or a shading the
+  printer can print instead of grey: `stripes`, `dots` or `hatch` (files from
+  before shading say `true` or `false`). `dash` is `solid`, `dashed` or `dotted`,
+  fitted side by side so every corner has a dash or dot on it. A line's `arrows`
+  are `none`, `end`, `start` or `both`; its box grows across it to hold them
+  (`lineAcrossMm`).
 - Barcodes (`"type": "barcode"`, with `data`, `symbology` = `CODE128` / `CODE39` /
   `EAN13` / `EAN8` / `UPCA` / `UPCE` / `ITF14` / `CODABAR` / `DATAMATRIX`, and
   `showText`) are encoded by `src/codes/barcode.js`, and Data Matrix by `src/codes/datamatrix.js`

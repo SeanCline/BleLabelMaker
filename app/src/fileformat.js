@@ -1,5 +1,8 @@
 import {
 	ALIGN,
+	ARROWS,
+	DASHES,
+	FILLS,
 	IMAGE_MODES,
 	IMAGE_FITS,
 	FIRST_LINE_SCALES,
@@ -211,9 +214,18 @@ const checkElement = (raw, where) => {
 			...box,
 			shape: oneOf(e.shape, SHAPES, `${where} shape`),
 			strokeMm: num(e.strokeMm, `${where} line thickness`, LIMITS.strokeMm),
-			fill: bool(e.fill, `${where} fill`),
+			// Before shading, a shape was either filled or not.
+			fill:
+				typeof e.fill === "boolean"
+					? e.fill
+						? "solid"
+						: "none"
+					: oneOf(e.fill, FILLS, `${where} fill`),
+			dash: oneOf(e.dash, DASHES, `${where} line style`),
+			arrows: oneOf(e.arrows, ARROWS, `${where} arrows`),
 			radiusMm: num(e.radiusMm, `${where} corner radius`, LIMITS.radiusMm),
-			sides: oneOf(e.sides, SHAPE_SIDES, `${where} sides`),
+			sides: whole(e.sides, `${where} sides`, [SHAPE_SIDES[0], SHAPE_SIDES.at(-1)]),
+			valley: num(e.valley, `${where} valley`, LIMITS.valley),
 		};
 	}
 	// Code content isn't validated here: a half-typed EAN is a normal editing state, and the
@@ -306,6 +318,11 @@ const num = (v, what, range) => {
 		throw new LabelFileError(`${what} must be a number.`);
 	if (v < lo || v > hi)
 		throw new LabelFileError(`${what} must be between ${lo} and ${hi} (got ${v}).`);
+	return v;
+};
+const whole = (v, what, range) => {
+	if (!Number.isInteger(num(v, what, range)))
+		throw new LabelFileError(`${what} must be a whole number (got ${v}).`);
 	return v;
 };
 const str = (v, what) => {

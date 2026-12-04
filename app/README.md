@@ -87,8 +87,13 @@ bottom of the font list asks for a Google Font to be added.
   from the _Field_ menu (`{ }` on the bar while typing):
   - `{date}`, `{date+30d}` (also `-1w`, `+3m`, `+1y`), `{date:iso}` for
     2026-12-31, `{time}`
+  - Your own date pattern from `d`, `m` and `y`: `{date:ddd d mmm}` for Thu 31
+    Dec, `{date:dd/mm/yy}` for 31/12/26, `{date:dddd}` or `{date:mmmm}` for the
+    whole name. Names are in the browser's language.
   - `{n}` or `{n:000}`: a number that goes up with every label printed. _Next
-    number_, under the arrow beside Print, sets where it continues.
+    number_, under the arrow beside Print, sets where it continues. `{n*10}`
+    counts in tens, `{n+100}` counts from 100 on, `{n:A}` counts A, B … Z, AA
+    (`{n:a}` in small letters), and `{X}` or `{x}` count in hex.
   - `{{` and `}}` print a literal brace.
     Fields work in text, barcodes and QR codes.
 - **Batch:** click _Batch_ beside Print and paste a list (one label per line) or cells from a
@@ -96,7 +101,8 @@ bottom of the font list asks for a Google Font to be added.
   the same, and the _One per line_ template starts with a sample list. The
   button shows how many labels the list makes. Pasted lines that all have the same number of
   comma-separated values are read as CSV. Put `{1}`, `{2}`… (or
-  `{Column name}` with _Header row_ on) in the design, or `{0}`
+  `{Column name}` with _Header row_ on; `{$Column name}` for one named like a
+  field, such as `{$date}`) in the design, or `{0}`
   for the whole line. Print then
   makes one label per row. While there's a list, the label area shows which
   row it previews, with arrows to step through them and a printer button to print
@@ -136,9 +142,14 @@ bottom of the font list asks for a Google Font to be added.
   - Rotate the selected element: R a quarter turn, or drag its round handle to any angle
     (it catches on quarter turns and diagonals; hold Shift for steps of 22.5°). Type an
     exact angle under More.
-  - Draw a shape: pick Box, Circle or Line under Shapes, then drag on the label. Shift
-    makes a square or a round circle, and steps a line by 22.5°. Drag either end of a
-    selected line to move it. Shift on a corner handle keeps a box's shape while resizing.
+  - Draw a shape: pick Box, Star, Circle or Line under Shapes, then drag on the label.
+    Shift makes a square or a round circle, and steps a line by 22.5°. A line's end
+    catches on the corners, middles, centres and sides of what's near it. Drag either
+    end of a selected line to move it. Shift on a corner handle keeps a box's shape
+    while resizing.
+  - A shape's bar picks its fill (none, solid, or stripes, dots or cross-hatch shading),
+    a solid, dashed or dotted line, and a line's arrowheads. A box's sides, and a star's
+    points and how deep its valleys go, are under More.
   - Turn off snapping while dragging: hold Alt
 - **Save / Open** (in the _File_ menu, with New, Share and History): Save downloads a `.label` file (JSON). Open restores the
   label and editor exactly as they were saved. You can also drag a `.label`

@@ -24,8 +24,11 @@ const ICONS = [
 	"type",
 	"shapes",
 	"square",
+	"star",
 	"circle",
 	"minus",
+	"move-right",
+	"move-left",
 	"barcode",
 	"qr-code",
 	"image",
@@ -68,7 +71,6 @@ const ICONS = [
 	"image-up",
 	"crop",
 	"maximize-2",
-	"paint-bucket",
 	"circle-dot",
 	// The printer menu
 	"monitor",
@@ -127,7 +129,34 @@ const pixels = (rows) => {
 	return `${BOX}<path ${FILL} d="${d}" />`;
 };
 const SPLIT = "M4 20c5 0 6-3 8-8s3-8 8-8";
+/** Diagonals across the box's inside: x + y = c rising (1), x − y = c falling (−1). */
+const diagonals = (slope, cs) =>
+	cs
+		.map((c) => {
+			const ends =
+				slope > 0
+					? [Math.max(3, c - 21), Math.min(21, c - 3)].map((x) => [x, c - x])
+					: [Math.max(3, c + 3), Math.min(21, c + 21)].map((x) => [x, x - c]);
+			return `<path d="M${ends[0].join(" ")}L${ends[1].join(" ")}" />`;
+		})
+		.join("");
 const CUSTOM = {
+	// A shape's fill: nothing, solid, or one of the shadings it prints.
+	"fill-none": BOX,
+	"fill-solid": `<rect ${FILL} width="18" height="18" x="3" y="3" rx="2" />`,
+	"fill-stripes": BOX + diagonals(1, [15, 24, 33]),
+	"fill-dots": `${BOX}<path ${FILL} d="${[8, 12, 16]
+		.flatMap((y, row) =>
+			(row % 2 ? [10, 14] : [8, 12, 16]).map(
+				(x) => `M${x - 1.25} ${y}a1.25 1.25 0 1 0 2.5 0a1.25 1.25 0 1 0-2.5 0`,
+			),
+		)
+		.join("")}" />`,
+	"fill-hatch": BOX + diagonals(1, [15, 24, 33]) + diagonals(-1, [-9, 0, 9]),
+	// A line's style, beside Lucide's minus for solid.
+	"line-dashed": '<path d="M3 12h4" /><path d="M10 12h4" /><path d="M17 12h4" />',
+	"line-dotted":
+		'<path d="M4 12h.01" /><path d="M8 12h.01" /><path d="M12 12h.01" /><path d="M16 12h.01" /><path d="M20 12h.01" />',
 	dither: pixels(["##.#.#.", "#####.#", ".#.#.#.", "###.#.#", ".#.#...", "#.#.#..", ".#....."]),
 	threshold: `<path ${FILL} d="${SPLIT}L4 4z" />${BOX}<path d="${SPLIT}" />`,
 	"text-valign-top": textIn(8),

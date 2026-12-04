@@ -127,3 +127,63 @@ export const snapResize = (box, dir, targets, threshold, minSize) => {
 	}
 	return { x: r3(x), y: r3(y), w: r3(w), h: r3(h), guides, snappedX, snappedY };
 };
+
+/**
+ * Where a line's end catches near the pointer `at` (mm), on the `outlines` of what's on the
+ * label: on a corner, the middle of a side, or a centre first, as those are what a line is
+ * usually drawn to; else on a side. While the line's angle has caught on a step (`ray`, from
+ * its other end), on a side only where the line crosses it, so it keeps its angle.
+ * @param {{x: number, y: number}} at
+ * @param {{x: number, y: number}[][]} outlines each a closed outline, or a line's two ends
+ * @param {number} threshold how near counts, in mm
+ * @param {{from: {x: number, y: number}, angle: number, reach: number} | null} [ray] angle in
+ *   degrees; reach, how far along it the pointer is
+ * @returns {{x: number, y: number} | null}
+ */
+export const catchPoint = (at, outlines, threshold, ray = null) => {
+	const sidesOf = (pts) =>
+		(pts.length === 2 ? [0] : pts.map((_, i) => i)).map((i) => [pts[i], pts[(i + 1) % pts.length]]);
+	const near = (p) => Math.hypot(p.x - at.x, p.y - at.y);
+	let best = null;
+	let bestDist = threshold;
+	for (const pts of outlines) {
+		const middles = sidesOf(pts).map(([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }));
+		const centre = {
+			x: pts.reduce((s, p) => s + p.x, 0) / pts.length,
+			y: pts.reduce((s, p) => s + p.y, 0) / pts.length,
+		};
+		for (const p of [...pts, ...middles, centre]) {
+			if (near(p) <= bestDist) [best, bestDist] = [p, near(p)];
+		}
+	}
+	if (best) return { x: r3(best.x), y: r3(best.y) };
+	const t = ray && (ray.angle * Math.PI) / 180;
+	const dir = ray && { x: Math.cos(t), y: Math.sin(t) };
+	for (const pts of outlines) {
+		for (const [a, b] of sidesOf(pts)) {
+			const side = { x: b.x - a.x, y: b.y - a.y };
+			let p;
+			let dist;
+			if (ray) {
+				// Where the ray crosses this side, if it does.
+				const cross = dir.x * side.y - dir.y * side.x;
+				if (Math.abs(cross) < 1e-9) continue;
+				const ox = a.x - ray.from.x;
+				const oy = a.y - ray.from.y;
+				const s = (ox * side.y - oy * side.x) / cross;
+				const u = (ox * dir.y - oy * dir.x) / cross;
+				if (s <= 0 || u < 0 || u > 1) continue;
+				p = { x: ray.from.x + dir.x * s, y: ray.from.y + dir.y * s };
+				dist = Math.abs(s - ray.reach);
+			} else {
+				const len2 = side.x ** 2 + side.y ** 2;
+				if (!len2) continue;
+				const u = Math.max(0, Math.min(1, ((at.x - a.x) * side.x + (at.y - a.y) * side.y) / len2));
+				p = { x: a.x + side.x * u, y: a.y + side.y * u };
+				dist = near(p);
+			}
+			if (dist <= bestDist) [best, bestDist] = [p, dist];
+		}
+	}
+	return best && { x: r3(best.x), y: r3(best.y) };
+};

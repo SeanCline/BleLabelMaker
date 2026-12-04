@@ -355,7 +355,7 @@
 							<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#type" /></svg>
 						</button>
 						<details class="shapes-menu" id="shapesMenu">
-							<summary class="icon-button" title="Add a shape: a box, circle or line">
+							<summary class="icon-button" title="Add a shape">
 								<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#shapes" /></svg
 								><span class="sr-only">Shapes</span>
 							</summary>
@@ -368,6 +368,15 @@
 								>
 									<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#square" /></svg>
 									Box
+								</button>
+								<button
+									id="addStar"
+									data-tool="star"
+									data-add="shape"
+									title="Then drag on the label, corner to corner. Shift: as wide as it's tall."
+								>
+									<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#star" /></svg>
+									Star
 								</button>
 								<button
 									id="addCircle"
@@ -578,10 +587,13 @@
 								<option value="{date}">Today's date</option>
 								<option value="{date+30d}">Date in 30 days</option>
 								<option value="{date:iso}">Date as 2026-12-31</option>
+								<option value="{date:d mmm}">Date as 31 Dec</option>
+								<option value="{date:ddd}">Day of the week (Thu)</option>
 								<option value="{time}">Time</option>
 								<option value="{date} {time}">Date and time</option>
 								<option value="{n}">Counter (1, 2, 3…)</option>
 								<option value="{n:000}">Counter (001, 002…)</option>
+								<option value="{n:A}">Counter (A, B, C…)</option>
 								<option value="{1}">Batch column 1</option>
 								<option value="{2}">Batch column 2</option>
 								<option value="{0}">Batch line</option>
@@ -601,6 +613,7 @@
 							<button data-value="rect" title="A box, triangle, hexagon… (sides under More)">
 								Polygon
 							</button>
+							<button data-value="star" title="A star (points and valleys under More)">Star</button>
 							<button data-value="ellipse">Circle</button>
 							<button data-value="line">Line</button>
 						</span>
@@ -614,10 +627,30 @@
 							aria-label="Line thickness in mm"
 							title="Line thickness (mm)"
 						/>
-						<button data-prop="fill" title="Filled" aria-label="Filled">
-							<svg class="icon" aria-hidden="true"><use href="icons/ui.svg#paint-bucket" /></svg>
-							<span class="qb-label">Filled</span>
-						</button>
+						<span class="qb-pick" data-show-for="rect star ellipse">
+							<select data-prop="fill" aria-label="Fill" title="Fill">
+								<option value="none" data-icon="fill-none">No fill</option>
+								<option value="solid" data-icon="fill-solid">Solid</option>
+								<option value="stripes" data-icon="fill-stripes">Stripes</option>
+								<option value="dots" data-icon="fill-dots">Dots</option>
+								<option value="hatch" data-icon="fill-hatch">Cross-hatch</option>
+							</select>
+						</span>
+						<span class="qb-pick">
+							<select data-prop="dash" aria-label="Line style" title="Line style">
+								<option value="solid" data-icon="minus">Solid</option>
+								<option value="dashed" data-icon="line-dashed">Dashed</option>
+								<option value="dotted" data-icon="line-dotted">Dotted</option>
+							</select>
+						</span>
+						<span class="qb-pick" data-show-for="line">
+							<select data-prop="arrows" aria-label="Arrowheads" title="Arrowheads">
+								<option value="none" data-icon="minus">No arrows</option>
+								<option value="end" data-icon="move-right">At the end</option>
+								<option value="start" data-icon="move-left">At the start</option>
+								<option value="both" data-icon="move-horizontal">Both ends</option>
+							</select>
+						</span>
 					</span>
 					<span class="qb-group row" data-qb="barcode">
 						<input
@@ -887,8 +920,14 @@
 						<p class="hint" data-show-if-date hidden>
 							Dates count from the day it prints: <code>{date+30d}</code> is 30 days on, and
 							<code>-</code> goes back. Use <code>d</code>, <code>w</code>, <code>m</code> or
-							<code>y</code>. Add <code>:iso</code> for 2026-12-31, or <code>:num</code> for your
-							usual numbers.
+							<code>y</code>. Add <code>:iso</code> for 2026-12-31, <code>:num</code> for your usual
+							numbers, or your own pattern: <code>:ddd d mmm</code> is Thu 31 Dec, and
+							<code>:dd/mm/yy</code> is 31/12/26.
+						</p>
+						<p class="hint" data-show-if-counter hidden>
+							<code>{n*10}</code> counts in tens and <code>{n+100}</code> starts 100 on.
+							<code>{n:000}</code> pads to three digits, <code>{n:A}</code> counts A, B … Z, AA, and
+							<code>{X}</code> counts in hex (<code>{x}</code> in small letters).
 						</p>
 						<div class="prop-row" data-show-if-emoji hidden>
 							<span id="emojiLabel">Emoji</span>
@@ -1033,13 +1072,42 @@
 								data-prop="sides"
 								data-type="number"
 								min="3"
-								max="12"
+								max="24"
 								step="1"
-								title="4 is a box; 3 a triangle, 6 a hexagon, and so on up to 12"
+								title="4 is a box; 3 a triangle, 6 a hexagon, and so on up to 24"
 								aria-label="Number of sides"
 							/>
 						</label>
-						<label class="prop-row" data-show-for="rect">
+						<label class="prop-row" data-show-for="star">
+							Points
+							<input
+								type="number"
+								data-prop="sides"
+								data-type="number"
+								min="3"
+								max="24"
+								step="1"
+								title="How many points it has, 3 to 24"
+								aria-label="Number of points"
+							/>
+						</label>
+						<label class="prop-row" data-show-for="star">
+							Valleys
+							<span class="with-unit">
+								<input
+									type="number"
+									data-prop="valley"
+									data-type="number"
+									min="10"
+									max="90"
+									step="5"
+									title="How far out the corners between the points are, as a share of the way to the points: low is spiky, high is nearly a polygon"
+									aria-label="Valleys, percent of the way out to the points"
+								/>
+								%
+							</span>
+						</label>
+						<label class="prop-row" data-show-for="rect star">
 							Corners
 							<span class="with-unit">
 								<input

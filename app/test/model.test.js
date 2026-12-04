@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {
 	createDocument,
 	createText,
+	createShape,
+	lineAcrossMm,
+	LINE_GRAB_MM,
 	resizeLabel,
 	printableArea,
 	rotateTo,
@@ -155,9 +158,43 @@ test("a box is a regular polygon stretched to fill it, standing on a side", () =
 	}
 	const shape = { type: "shape", shape: "rect" };
 	assert.deepEqual(
-		[3, 4, 6].map((sides) => typeName({ ...shape, sides })),
-		["Triangle", "Box", "Hexagon"],
+		[3, 4, 6, 20].map((sides) => typeName({ ...shape, sides })),
+		["Triangle", "Box", "Hexagon", "20-sided polygon"],
 	);
+});
+
+test("a star is a polygon of twice the corners, every other one pulled in to its valley", () => {
+	const star = polygonCorners(5, 20, 20, 0.5);
+	assert.equal(star.length, 10);
+	// Its first point straight up, in the middle of the top.
+	assert.deepEqual(
+		star[0].map((v) => Math.round(v * 1000) / 1000),
+		[10, 0],
+	);
+	// Peaks and valleys alternate: each valley nearer the middle than the points either side.
+	const [cx, cy] = [10, (star[0][1] + star[5][1]) / 2];
+	const out = star.map(([x, y]) => Math.hypot(x - cx, y - cy));
+	for (let i = 1; i < 10; i += 2) assert.ok(out[i] < out[i - 1] && out[i] < out[(i + 1) % 10]);
+	// It fills its box, like the polygon.
+	const xs = star.map(([x]) => x);
+	const ys = star.map(([, y]) => y);
+	assert.deepEqual(
+		[Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)].map((v) => Math.round(v)),
+		[0, 20, 0, 20],
+	);
+	assert.equal(typeName({ type: "shape", shape: "star", sides: 6 }), "6-point star");
+});
+
+test("a line's box holds its arrowheads, and a star starts as one of five sharp points", () => {
+	const line = { strokeMm: 0.5, arrows: "none" };
+	assert.equal(lineAcrossMm(line), LINE_GRAB_MM);
+	assert.equal(lineAcrossMm({ ...line, arrows: "end" }), 2);
+	assert.equal(lineAcrossMm({ ...line, strokeMm: 1.5, arrows: "both" }), 4.5);
+	assert.equal(lineAcrossMm({ ...line, strokeMm: 3 }), 3);
+	const doc = createDocument({ widthMm: 40, heightMm: 12, continuous: false });
+	const star = createShape(doc, { shape: "star" });
+	assert.deepEqual([star.sides, star.radiusMm, star.valley], [5, 0, 50]);
+	assert.equal(createShape(doc).sides, 4);
 });
 
 test("toOneBit: threshold level, brightness bias and invert", () => {

@@ -3,7 +3,7 @@
 import { textOf } from "../text/richtext.js";
 import { summarise } from "../codes/qrcontent.js";
 
-const SHAPE_NAMES = { rect: "Box", ellipse: "Circle", line: "Line" };
+const SHAPE_NAMES = { rect: "Box", star: "Star", ellipse: "Circle", line: "Line" };
 const TYPE_NAMES = {
 	text: "Text",
 	shape: "Shape",
@@ -27,7 +27,9 @@ const POLYGON_NAMES = {
 
 export const typeName = (e) => {
 	if (e.type !== "shape") return TYPE_NAMES[e.type] ?? e.type;
-	if (e.shape === "rect" && e.sides && e.sides !== 4) return POLYGON_NAMES[e.sides];
+	if (e.shape === "rect" && e.sides && e.sides !== 4)
+		return POLYGON_NAMES[e.sides] ?? `${e.sides}-sided polygon`;
+	if (e.shape === "star" && e.sides) return `${e.sides}-point star`;
 	return SHAPE_NAMES[e.shape];
 };
 

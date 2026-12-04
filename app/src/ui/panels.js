@@ -1,6 +1,6 @@
 // The settings for what's selected: each input names the property it edits (data-prop), and
 // each section the element types it's for (data-panel, data-types).
-import { LIMITS, SHAPE_SIDES, rotateTo } from "../model.js";
+import { LIMITS, SHAPE_SIDES, lineAcrossMm, quarterOf, rotateTo } from "../model.js";
 import {
 	FONTS,
 	WEIGHT_NAMES,
@@ -87,9 +87,11 @@ export const syncProps = (root, element) => {
 		node.hidden = !node.dataset.showFor.split(" ").includes(element.shape);
 	}
 	for (const node of $$("[data-show-if]", root)) node.hidden = !element[node.dataset.showIf];
-	// How to change a date's days, said while there's a date to change.
+	// How to change a date or a counter, said while there's one to change.
 	for (const node of $$("[data-show-if-date]", root))
 		node.hidden = !/\{date/i.test(textOf(element.text ?? ""));
+	for (const node of $$("[data-show-if-counter]", root))
+		node.hidden = !/\{[nx][}:*+-]/i.test(textOf(element.text ?? ""));
 	// Only worth offering while there's an emoji to print.
 	// A choice's description: the one picked in the list it names.
 	for (const node of $$("[data-hint-of]", root)) {
@@ -155,6 +157,14 @@ const patchFor = (e, prop, value) => {
 	if (prop === "w" || prop === "h") patch[prop] = Math.max(LIMITS.elementMinMm, value);
 	if (prop === "zoom") patch.zoom = round(clamp(value, ...LIMITS.imageZoom), 3);
 	if (prop === "sides") patch.sides = clamp(Math.round(value), SHAPE_SIDES[0], SHAPE_SIDES.at(-1));
+	if (prop === "valley") patch.valley = round(clamp(value, ...LIMITS.valley), 1);
+	// A line's box grows across it to hold thicker lines and arrowheads, and shrinks back,
+	// about its middle so the line stays where it is.
+	if (e.type === "shape" && e.shape === "line" && (prop === "strokeMm" || prop === "arrows")) {
+		const across = lineAcrossMm({ ...e, ...patch });
+		const [pos, size] = quarterOf(e) % 2 ? ["x", "w"] : ["y", "h"];
+		Object.assign(patch, { [pos]: round(e[pos] + (e[size] - across) / 2, 3), [size]: across });
+	}
 	if (prop === "fontFamily" && e.type === "text") {
 		patch.fontWeight = nearestWeight(value, e.fontWeight);
 		const italic = fontInfo(value)?.italic ?? true;
@@ -250,6 +260,8 @@ for (const sel of $$(".font-select")) {
 	);
 	dropdown(sel, { className: "font-dropdown" });
 }
+// A shape's look, as a picture of each: the button shows only that, the list says it too.
+for (const sel of $$(".qb-pick select")) dropdown(sel, { className: "icon-dropdown" });
 for (const sel of $$(".barcode-format"))
 	sel.replaceChildren(
 		...Object.entries(SYMBOLOGIES).map(([value, { name, hint }]) =>

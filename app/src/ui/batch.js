@@ -3,6 +3,7 @@
 // The list is a per-browser convenience (local storage), not part of the .label file: the
 // same design is often printed with different lists.
 import { parseBatch } from "../batch.js";
+import { columnField } from "../fields.js";
 import { $, loadJson, storeJson, toast, plural } from "./dom.js";
 import { storageKey } from "../app-info.js";
 import { signal } from "./signal.js";
@@ -52,8 +53,9 @@ const render = () => {
 	$("#batchPrev").disabled = previewRow() === 0;
 	$("#batchNext").disabled = previewRow() >= n - 1;
 	const cols = parsed.columns ?? parsed.rows[0]?.map((_, i) => String(i + 1)) ?? [];
+	const fields = parsed.columns ? cols.map(columnField) : cols.map((c) => `{${c}}`);
 	$("#batchHint").textContent = n
-		? `Columns: ${cols.map((c) => `{${c}}`).join(" ")}. Put them in your text, barcode or QR code.`
+		? `Columns: ${fields.join(" ")}. Put them in your text, barcode or QR code.`
 		: "";
 	// With one column, {0} is just {1}.
 	$("#batchWhole").hidden = cols.length < 2;

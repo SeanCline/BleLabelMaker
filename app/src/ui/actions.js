@@ -5,6 +5,7 @@ import {
 	createBarcode,
 	createImage,
 	createShape,
+	LINE_GRAB_MM,
 	createQr,
 	createText,
 	rotateTo,
@@ -109,12 +110,13 @@ let replacing = null;
 let droppedAt = null;
 
 // What a shape dragged from the Shapes menu starts as, centred on where it's dropped (a click
-// draws one instead, see stage.js): half the printable area, a circle as tall as it, a line
+// draws one instead, see stage.js): half the printable area, a circle or star as tall as it, a line
 // across half of it in a box a little taller, so it's easy to grab.
 const SHAPE_DROPS = {
 	rect: (a, at) => halfBox(at),
+	star: (a, at) => centred(Math.min(a.w, a.h), Math.min(a.w, a.h), at),
 	ellipse: (a, at) => centred(Math.min(a.w, a.h), Math.min(a.w, a.h), at),
-	line: (a, at) => centred(a.w / 2, 2, at),
+	line: (a, at) => centred(a.w / 2, LINE_GRAB_MM, at),
 };
 
 /**

@@ -130,7 +130,7 @@ test("QR codes from before kinds open as the kind their data is; a bad kind is r
 
 test("shapes validate and round-trip", () => {
 	const doc = sampleDoc();
-	doc.elements.push(createShape(doc, { shape: "ellipse", fill: true, rotation: 90 }));
+	doc.elements.push(createShape(doc, { shape: "ellipse", fill: "dots", rotation: 90 }));
 	const back = parse(serialize(doc));
 	assert.deepEqual(back.doc, doc);
 	rejects((r) => (r.elements[0].rotation = "45"), /rotation/);
@@ -144,18 +144,44 @@ test("shapes validate and round-trip", () => {
 	raw.elements[3].strokeMm = 0;
 	assert.throws(() => parse(JSON.stringify(raw)), /line thickness/);
 	raw.elements[3].strokeMm = 1;
-	raw.elements[3].shape = "star";
+	raw.elements[3].shape = "hexagram";
 	assert.throws(() => parse(JSON.stringify(raw)), /shape must be one of/);
-	// A box's sides: files from before them open as boxes; a few to a dozen, whole.
+	// A box's sides: files from before them open as boxes; a few to two dozen, whole.
 	raw.elements[3].shape = "rect";
+	const opened3 = () => /** @type {any} */ (parse(JSON.stringify(raw)).doc.elements[3]);
 	delete raw.elements[3].sides;
-	assert.equal(/** @type {any} */ (parse(JSON.stringify(raw)).doc.elements[3]).sides, 4);
-	for (const bad of [2, 13, 4.5]) {
+	assert.equal(opened3().sides, 4);
+	for (const bad of [2, 25, 4.5]) {
 		raw.elements[3].sides = bad;
-		assert.throws(() => parse(JSON.stringify(raw)), /sides must be one of/);
+		assert.throws(() => parse(JSON.stringify(raw)), /sides must be/);
 	}
 	raw.elements[3].sides = 6;
-	assert.equal(/** @type {any} */ (parse(JSON.stringify(raw)).doc.elements[3]).sides, 6);
+	assert.equal(opened3().sides, 6);
+	// Files from before shading, line styles, arrows and stars.
+	for (const key of ["dash", "arrows", "valley"]) delete raw.elements[3][key];
+	raw.elements[3].fill = true;
+	assert.deepEqual(
+		[opened3().fill, opened3().dash, opened3().arrows, opened3().valley],
+		["solid", "solid", "none", 50],
+	);
+	raw.elements[3].fill = false;
+	assert.equal(opened3().fill, "none");
+	/** @type {[string, unknown, RegExp][]} */
+	const wrongs = [
+		["fill", "grey", /fill must be one of/],
+		["dash", "wavy", /line style must be one of/],
+		["arrows", "up", /arrows must be one of/],
+		["valley", 95, /valley must be between/],
+	];
+	for (const [key, bad, message] of wrongs) {
+		const wrong = {
+			...raw,
+			elements: raw.elements.map((e, i) => (i === 3 ? { ...e, [key]: bad } : e)),
+		};
+		assert.throws(() => parse(JSON.stringify(wrong)), message);
+	}
+	raw.elements[3].shape = "star";
+	assert.equal(opened3().shape, "star");
 });
 
 test("images must be embedded data, never URLs", () => {
