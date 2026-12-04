@@ -16,8 +16,7 @@ const MAX_ICONS = 240;
 let icons = null;
 // Enter in the search box submits the form with its first button: the first match.
 const renderEmojiGrid = () => {
-	const query = $("#emojiSearch").value;
-	const found = searchEmoji(query);
+	const found = searchEmoji($("#emojiSearch").value);
 	// Shown as they print, in outline: with its emoji selector Chromium draws one in colour.
 	$("#emojiGrid").replaceChildren(
 		...found.map((e) =>
@@ -29,6 +28,13 @@ const renderEmojiGrid = () => {
 			}),
 		),
 	);
+	renderIconGrid();
+};
+// Separate so the icons arriving after the dialog opened don't rebuild the emoji under the
+// pointer or the keyboard focus.
+const renderIconGrid = () => {
+	const query = $("#emojiSearch").value;
+	const emojiCount = $("#emojiGrid").childElementCount;
 	const iconsFound = icons ? searchIcons(icons, query) : [];
 	$("#iconGrid").replaceChildren(
 		...iconsFound.slice(0, MAX_ICONS).map((i) =>
@@ -50,9 +56,9 @@ const renderEmojiGrid = () => {
 		hint.textContent = `And ${(iconsFound.length - MAX_ICONS).toLocaleString()} more: add a word to narrow it down.`;
 	else hint.textContent = "";
 	hint.hidden = !hint.textContent;
-	$("#emojiHeading").hidden = found.length === 0;
+	$("#emojiHeading").hidden = emojiCount === 0;
 	$("#iconHeading").hidden = hint.hidden && iconsFound.length === 0;
-	$("#emojiNone").hidden = found.length + iconsFound.length > 0 || !hint.hidden;
+	$("#emojiNone").hidden = emojiCount + iconsFound.length > 0 || !hint.hidden;
 };
 $("#emojiSearch").addEventListener("input", renderEmojiGrid);
 const pickEmoji = (cb) => {
@@ -62,7 +68,7 @@ const pickEmoji = (cb) => {
 		icons = null;
 		loadIcons().then((list) => {
 			icons = list;
-			if (emojiDialog.open) renderEmojiGrid();
+			if (emojiDialog.open) renderIconGrid();
 		});
 	}
 	renderEmojiGrid();
