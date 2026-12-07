@@ -28,6 +28,7 @@ test("status line shows what the printer reports; density is sent and decoded", 
 	assert.equal(await statusText(page), "", "a virtual printer with labels has nothing to report");
 	assert.equal(await page.$eval("#virtualModelRow", (r) => r.hidden), false);
 	assert.equal(await page.$eval("#setPrinterRow", (r) => r.hidden), true);
+	assert.equal(await page.$eval("#serialRow", (r) => r.hidden), true, "no serial to show");
 
 	assert.equal(await chosen(page, "#density"), "normal", "Normal is the default");
 	assert.deepEqual(await page.$$eval("#density button", (b) => b.map((x) => x.dataset.value)), [

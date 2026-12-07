@@ -54,6 +54,32 @@ test("a print to the virtual printer decodes a label per batch row", async () =>
 	assert.equal(outcome.doc, doc, "the design that was printed, for the history");
 });
 
+test("a serial number is asked for until it's known, and kept out of the messages", async () => {
+	const virtual = new VirtualPrinter();
+	virtual.model = printer;
+	await virtual.refreshStatus();
+	assert.equal(virtual.status.serial, undefined, "the virtual printer has none");
+	assert.equal(virtual.status.firmware, "1.0.0");
+
+	const real = new VirtualPrinter();
+	real.model = printer;
+	real.simulate.serial = "Q030E2A3B4C5D6F";
+	const written = [];
+	const write = real.write.bind(real);
+	real.write = async (bytes) => {
+		written.push([...bytes]);
+		await write(bytes);
+	};
+	await real.refreshStatus();
+	assert.equal(real.status.serial, "Q030E2A3B4C5D6F");
+	assert.ok(real.messages.some((m) => m.hex === "1a 08 (serial)"));
+	assert.ok(!real.messages.some((m) => /51 30 33 30/.test(m.hex)), "no serial in the hex");
+	const asked = () => written.filter((w) => w.join() === "31,17,9").length;
+	assert.equal(asked(), 1);
+	await real.refreshStatus();
+	assert.equal(asked(), 1, "not asked again once known");
+});
+
 /** A model whose prints say which model they were for. */
 const recording = (id, built) => ({
 	...printer,

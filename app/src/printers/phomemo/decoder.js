@@ -81,7 +81,13 @@ export class PrinterDecoder {
 				this.onEvent({ type: "paperType", value: paperType });
 				return 3;
 			}
-			const query = { 0x08: "battery", 0x11: "paper", 0x07: "firmware", 0x0e: "autoPowerOff" }[sub];
+			const query = {
+				0x08: "battery",
+				0x11: "paper",
+				0x07: "firmware",
+				0x0e: "autoPowerOff",
+				0x09: "serial",
+			}[sub];
 			if (!query) throw new DecodeError(`unknown 1f 11 command 0x${hex(sub)}`);
 			this.onEvent({ type: "query", query });
 			return 3;

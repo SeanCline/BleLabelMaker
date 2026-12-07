@@ -95,6 +95,8 @@ test("connect: picker filters for the D30, status arrives over notifications", a
 	// Auto power-off: read from the printer, and set by sending ESC N 07 n.
 	await page.waitForFunction(() => document.querySelector("#setAutoPower").value === "60");
 	await page.click(".advanced summary");
+	assert.equal(await page.$eval("#serialNumber", (s) => s.textContent), "D30FAKE00000001");
+	assert.equal(await page.$eval("#serialRow", (r) => r.hidden), false);
 	await page.select("#setAutoPower", "10");
 	await page.waitForFunction(() => window.fakeD30.state.autoPowerOff === 10);
 	const sent = await fake(page, "f.writes.map((w) => Array.from(w))");

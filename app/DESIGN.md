@@ -337,10 +337,15 @@ The app is a label designer with printers plugged in. Nothing outside
 - A **driver** (`PrinterDriver` in `src/printers/index.js`) is one kind of
   printer's protocol: its Bluetooth service and write characteristic, packet
   size, how it prints, darkness values, status queries and status parser, an
-  optional auto power-off setting, and a decoder and simulator for the virtual
-  printer. Status comes back in a shared vocabulary (battery, charging, paper,
-  cover, firmware, autoPowerOff, printed), so the UI treats every printer the
-  same.
+  optional auto power-off setting, an optional serial-number query, and a
+  decoder and simulator for the virtual printer. Status comes back in a shared
+  vocabulary (battery, charging, paper, cover, firmware, autoPowerOff, serial,
+  printed), so the UI treats every printer the same.
+- The serial number is shown only when the printer has reported one. A driver
+  without `serialQuery` never asks, and the virtual printer has none to give,
+  so neither shows a serial. It's also left out of bug reports: the
+  connection records the printer's messages with the serial's bytes replaced,
+  since those reports are public.
 - A driver's `print(link, labels, options)` gets every label as a 1-bit
   raster with its copy count, and the link to itself for the whole print, so
   no status query lands between its steps. A printer that takes a job as bytes
@@ -444,6 +449,7 @@ Status:
 | `1F 11 11` paper          | `1A 06 88/89` out / present; the printer also sends `1A 05 98/99` cover closed / open |
 | `1F 11 07` firmware       | `1A 07 x y z`                                                                         |
 | `1F 11 0E` auto power-off | `1A 09 nn`: off after nn × 5 minutes, 0 = never (set with `1B 4E 07 nn`; confirmed)   |
+| `1F 11 09` serial number  | `1A 08` + 15 ASCII digits and capitals (from Print Master; asked once per connection) |
 | (unsolicited)             | `1A 0F 0C` print finished                                                             |
 
 A record of any other type has no known length (`1A 40`, a smart roll's

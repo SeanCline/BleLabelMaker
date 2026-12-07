@@ -3,6 +3,7 @@
 import {
 	buildPrintJob,
 	DENSITY,
+	QUERY,
 	STATUS_QUERIES,
 	PACKET_SIZE,
 	AUTO_POWER_OFF_MINUTES,
@@ -25,6 +26,7 @@ export const dSeries = {
 	print: streamed(buildPrintJob),
 	densities: DENSITY,
 	statusQueries: STATUS_QUERIES,
+	serialQuery: QUERY.serial,
 	statusParser: (onEvent) => new StatusParser(onEvent),
 	autoPowerOff: { minutes: AUTO_POWER_OFF_MINUTES, command: setAutoPowerOff },
 	decoder: (handlers) => new PrinterDecoder(handlers),

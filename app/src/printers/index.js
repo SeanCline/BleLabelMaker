@@ -11,13 +11,14 @@ import { MODELS as PHOMEMO } from "./phomemo/models.js";
  * @typedef {{type: "battery", percent: number | null} | {type: "charging", charging: boolean}
  *   | {type: "paper", present: boolean} | {type: "cover", open: boolean}
  *   | {type: "firmware", version: string} | {type: "autoPowerOff", minutes: number}
+ *   | {type: "serial", serial: string}
  *   | {type: "printed"} | {type: "cancelled"} | {type: string, [detail: string]: any}} StatusEvent
  */
 
 /**
  * The state a virtual printer pretends to be in.
  * @typedef {{battery: number, charging: boolean, paper: boolean, coverOpen: boolean,
- *   firmware: [number, number, number], autoPowerOff: number}} SimulatedPrinter
+ *   firmware: [number, number, number], autoPowerOff: number, serial?: string}} SimulatedPrinter
  */
 
 /**
@@ -49,6 +50,8 @@ import { MODELS as PHOMEMO } from "./phomemo/models.js";
  *   out whole. A printer that takes its job as bytes uses streamed(buildJob) from stream.js
  * @property {{light: number, normal: number, dark: number}} densities its values for each
  * @property {Uint8Array[]} statusQueries sent on connect and after each print
+ * @property {Uint8Array} [serialQuery] asks for the printer's serial number, answered with a
+ *   "serial" event. Only for drivers that know how; without one the serial stays unknown
  * @property {(onEvent: (e: StatusEvent) => void) => {feed(bytes: Uint8Array): void}}
  *   statusParser reads what the printer notifies
  * @property {{minutes: number[], command: (minutes: number) => Uint8Array}} [autoPowerOff]

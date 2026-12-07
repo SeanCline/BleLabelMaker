@@ -7,6 +7,7 @@
  *   1A 05 98|99      cover: closed | open
  *   1A 06 88|89      paper: out | present
  *   1A 07 x y z      firmware version x.y.z
+ *   1A 08 c×15       serial number, 15 ASCII characters
  *   1A 09 nn         auto power-off after nn × 5 minutes (0 = never)
  *   1A 0F 0C         print finished
  *
@@ -17,8 +18,7 @@
  */
 const BATTERY_CODES = { 0xa1: 10, 0xa2: 5, 0xa3: 3, 0xa4: null };
 // Value bytes after each known type byte.
-const SIZES = { 0x03: 1, 0x04: 1, 0x05: 1, 0x06: 1, 0x07: 3, 0x09: 1, 0x0b: 1, 0x0f: 1 };
-
+const SIZES = { 0x03: 1, 0x04: 1, 0x05: 1, 0x06: 1, 0x07: 3, 0x08: 15, 0x09: 1, 0x0b: 1, 0x0f: 1 };
 export class StatusParser {
 	/** @param {(event: {type: string, [detail: string]: any}) => void} onEvent */
 	constructor(onEvent) {
@@ -89,6 +89,12 @@ const decode = (type, [v, ...rest]) => {
 					: null;
 		case 0x07:
 			return { type: "firmware", version: [v, ...rest].join(".") };
+		case 0x08: {
+			// Print Master keeps only digits and capitals. Anything else means this isn't a serial
+			// number, so it's better left unknown than shown garbled.
+			const serial = String.fromCharCode(v, ...rest);
+			return /^[0-9A-Z]+$/.test(serial) ? { type: "serial", serial } : null;
+		}
 		case 0x09:
 			return { type: "autoPowerOff", minutes: v * 5 };
 		// The printer dropped the job it was given (Print Master's onCancel). It sends this
@@ -109,6 +115,7 @@ export const statusRecord = {
 	cover: (open) => Uint8Array.of(0x1a, 0x05, open ? 0x99 : 0x98),
 	paper: (present) => Uint8Array.of(0x1a, 0x06, present ? 0x89 : 0x88),
 	firmware: (a, b, c) => Uint8Array.of(0x1a, 0x07, a, b, c),
+	serial: (serial) => Uint8Array.of(0x1a, 0x08, ...Array.from(serial, (c) => c.charCodeAt(0))),
 	printed: () => Uint8Array.of(0x1a, 0x0f, 0x0c),
 	cancelled: () => Uint8Array.of(0x1a, 0x0b, 0xb8),
 	autoPowerOff: (minutes) => Uint8Array.of(0x1a, 0x09, Math.round(minutes / 5)),
@@ -117,7 +124,7 @@ export const statusRecord = {
 /**
  * What a D30 in state `s` notifies in reply to a status query. Shared by the virtual printer
  * and the fake Bluetooth device in the e2e tests, so the two can't drift apart.
- * @param {"battery"|"paper"|"firmware"|"autoPowerOff"} query
+ * @param {"battery"|"paper"|"firmware"|"autoPowerOff"|"serial"} query
  * @param {import("../index.js").SimulatedPrinter} s
  * @returns {Uint8Array[]} one record per notification
  */
@@ -128,5 +135,7 @@ export const answerQuery = (query, s) => {
 	if (query === "paper") return [statusRecord.cover(s.coverOpen), statusRecord.paper(s.paper)];
 	if (query === "firmware") return [statusRecord.firmware(...s.firmware)];
 	if (query === "autoPowerOff") return [statusRecord.autoPowerOff(s.autoPowerOff)];
+	// The virtual printer has none to give, so it shows none.
+	if (query === "serial" && s.serial) return [statusRecord.serial(s.serial)];
 	return [];
 };

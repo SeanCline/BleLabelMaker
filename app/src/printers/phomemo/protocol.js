@@ -35,6 +35,9 @@ export const QUERY = {
 	paper: Uint8Array.of(0x1f, 0x11, 0x11),
 	firmware: Uint8Array.of(0x1f, 0x11, 0x07),
 	autoPowerOff: Uint8Array.of(0x1f, 0x11, 0x0e),
+	// Print Master asks every printer for this on connecting, and calls the connection failed
+	// if no answer comes, so the whole family has it. It never changes, so it's asked once.
+	serial: Uint8Array.of(0x1f, 0x11, 0x09),
 };
 // What a connection asks for when it connects and after each print.
 export const STATUS_QUERIES = [QUERY.firmware, QUERY.battery, QUERY.paper, QUERY.autoPowerOff];

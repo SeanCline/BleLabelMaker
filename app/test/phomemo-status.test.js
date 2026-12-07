@@ -107,10 +107,22 @@ test("the decoder understands status queries", () => {
 	d.feed(QUERY.battery);
 	d.feed(QUERY.paper);
 	d.feed(QUERY.firmware);
+	d.feed(QUERY.serial);
 	assert.deepEqual(
 		events.map((e) => e.query),
-		["battery", "paper", "firmware"],
+		["battery", "paper", "firmware", "serial"],
 	);
+});
+
+test("the serial number: 15 characters, read whole even across notifications", () => {
+	const record = statusRecord.serial("Q030E2A3B4C5D6F");
+	assert.deepEqual(parseAll(record.slice(0, 9), record.slice(9), statusRecord.battery(50)), [
+		{ type: "serial", serial: "Q030E2A3B4C5D6F" },
+		{ type: "battery", percent: 50 },
+	]);
+	// Bytes that can't be a serial number are left unknown, and what follows still reads.
+	const garbled = Uint8Array.of(0x1a, 0x08, ...new Array(15).fill(0), 0x1a, 0x04, 50);
+	assert.deepEqual(parseAll(garbled), [{ type: "battery", percent: 50 }]);
 });
 
 test("auto power-off: set in 5-minute steps, read back as a status record", () => {

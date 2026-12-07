@@ -107,6 +107,11 @@ export const renderPrinterStatus = () => {
 	s.classList.toggle("problem", t.connected && hasProblem(t.status));
 	renderChip(real, t);
 	renderAutoPower(t);
+	// Only a real printer that said what it is: a virtual one has none, and some drivers
+	// can't ask.
+	const serialNumber = real?.connected ? real.status.serial : undefined;
+	$("#serialRow").hidden = !serialNumber;
+	$("#serialNumber").textContent = serialNumber ?? "";
 	$("#virtualOut").hidden = !$("#tape").children.length;
 	printerChanged.emit();
 };

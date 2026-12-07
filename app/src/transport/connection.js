@@ -25,6 +25,8 @@ const emptyStatus = () => ({
 	coverOpen: undefined,
 	firmware: undefined,
 	autoPowerOff: undefined,
+	/** @type {string | undefined} only ever known if the driver can ask for it */
+	serial: undefined,
 });
 
 const applyEvent = (status, e) => {
@@ -34,7 +36,10 @@ const applyEvent = (status, e) => {
 	else if (e.type === "cover") status.coverOpen = e.open;
 	else if (e.type === "firmware") status.firmware = e.version;
 	else if (e.type === "autoPowerOff") status.autoPowerOff = e.minutes;
+	else if (e.type === "serial") status.serial = e.serial;
 };
+
+const toHex = (bytes) => [...bytes].map((b) => b.toString(16).padStart(2, "0")).join(" ");
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 // Enough to show a connect and a print's worth of status replies.
@@ -86,10 +91,14 @@ export class Connection {
 
 	/** Everything the printer sends comes through here. */
 	heard(bytes) {
-		const hex = [...bytes].map((b) => b.toString(16).padStart(2, "0")).join(" ");
+		this.parser.feed(bytes);
+		let hex = toHex(bytes);
+		// These messages go into bug reports, which are public, and the serial number is the
+		// one thing in them that identifies the printer.
+		const serial = this.status.serial;
+		if (serial) hex = hex.replace(toHex(Array.from(serial, (c) => c.charCodeAt(0))), "(serial)");
 		this.messages.push({ at: new Date(), hex });
 		if (this.messages.length > MESSAGES_KEPT) this.messages.shift();
-		this.parser.feed(bytes);
 	}
 
 	#newParser() {
@@ -154,13 +163,21 @@ export class Connection {
 		return run;
 	}
 
-	/** Asks for battery, paper, firmware and settings; answers arrive through onPrinterStatus. */
+	/**
+	 * Asks for battery, paper, firmware and settings, and the serial number until it's known;
+	 * answers arrive through onPrinterStatus.
+	 */
 	async refreshStatus() {
 		if (!this.connected) return;
+		const { statusQueries, serialQuery } = this.driver;
+		const queries =
+			serialQuery && this.status.serial === undefined
+				? [...statusQueries, serialQuery]
+				: statusQueries;
 		try {
 			await this.exclusive(async () => {
 				// The link can go while these wait behind a print, or between them.
-				for (const q of this.driver.statusQueries) if (this.connected) await this.write(q);
+				for (const q of queries) if (this.connected) await this.write(q);
 			});
 		} catch (err) {
 			console.warn("status query failed:", err);

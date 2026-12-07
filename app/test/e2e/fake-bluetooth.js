@@ -23,6 +23,7 @@ export const installFakeBluetooth = () => {
 			coverOpen: false,
 			firmware: [2, 1, 7],
 			autoPowerOff: 60,
+			serial: "D30FAKE00000001",
 		},
 		pickerCancels: false,
 		/** Set to a write count to have the link drop on that write, as out of range would. */
