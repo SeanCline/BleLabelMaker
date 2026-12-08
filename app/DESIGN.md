@@ -346,6 +346,11 @@ The app is a label designer with printers plugged in. Nothing outside
   so neither shows a serial. It's also left out of bug reports: the
   connection records the printer's messages with the serial's bytes replaced,
   since those reports are public.
+- A print that finds a problem in the status last heard (cover open, out of
+  labels) asks the printer again and waits up to 2 s for it to clear
+  (`recheckStatus` in `connection.js`) before asking whether to print anyway.
+  Otherwise, with the cover closed just before pressing Print, what was heard
+  while it was open can still stand, and a D30 then read as out of labels.
 - A driver's `print(link, labels, options)` gets every label as a 1-bit
   raster with its copy count, and the link to itself for the whole print, so
   no status query lands between its steps. A printer that takes a job as bytes

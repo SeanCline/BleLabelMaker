@@ -105,7 +105,40 @@ export class Connection {
 		return this.driver.statusParser((e) => {
 			applyEvent(this.status, e);
 			this.onPrinterStatus(this.status, e);
+			for (const w of this.#watchers) w();
 		});
+	}
+
+	/** Called after each status event, by whatever is waiting for the status to change. */
+	#watchers = new Set();
+
+	/** How long recheckStatus waits for a problem to clear. */
+	recheckMs = 2000;
+
+	/**
+	 * The status, asked for again if what was last heard fails `ok`, and given up to recheckMs
+	 * to pass. What was heard can be out of date: a printer whose cover has just closed can
+	 * still read as open, or out of labels, until it's asked or has found its labels again.
+	 * @param {(status: PrinterStatus) => boolean} ok
+	 * @returns {Promise<PrinterStatus>} as it is when `ok` passes, or when the time is up
+	 */
+	async recheckStatus(ok) {
+		if (ok(this.status)) return this.status;
+		let watcher = () => {};
+		let timer;
+		const settled = new Promise((resolve) => {
+			watcher = () => ok(this.status) && resolve(undefined);
+			timer = setTimeout(resolve, this.recheckMs);
+		});
+		this.#watchers.add(watcher);
+		try {
+			await this.refreshStatus();
+			await settled;
+		} finally {
+			this.#watchers.delete(watcher);
+			clearTimeout(timer);
+		}
+		return this.status;
 	}
 
 	/** @returns {string} */

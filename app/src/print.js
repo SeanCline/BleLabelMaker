@@ -94,6 +94,8 @@ export const printDocument = async (doc, o) => {
 	if (plan.total > 20 && !confirm(`Print ${plan.total} labels?`))
 		return { ...outcome, result: "declined" };
 	// The status mapping is reverse-engineered, so a reported problem asks rather than blocks.
+	// It's asked again first: a cover closed just before printing can still read as a problem.
+	if (hasProblem(t.status)) await t.recheckStatus((s) => !hasProblem(s));
 	if (
 		hasProblem(t.status) &&
 		!confirm(`The printer reports: ${describeStatus(t.status)}. Print anyway?`)

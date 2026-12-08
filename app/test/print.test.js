@@ -32,6 +32,9 @@ const fakePrinter = ({ status = {}, send = async () => {} } = {}) => ({
 	status: { battery: 80, paper: true, coverOpen: false, ...status },
 	connect: async () => assert.fail("already connected"),
 	refreshStatus: async () => {},
+	async recheckStatus() {
+		return this.status;
+	},
 	send,
 	// As Connection.print does, without a link to hold.
 	async print(labels, opts) {
@@ -139,6 +142,47 @@ test("a reported problem or a long batch asks first, and no stops the print", as
 	assert.equal(long.result, "declined");
 	assert.equal(asked[1], "Print 22 labels?");
 	assert.equal(sent, false);
+});
+
+test("a problem last heard is asked about again before it stops a print", async () => {
+	const asked = [];
+	const confirm = (q) => (asked.push(q), false);
+	const virtual = () => {
+		const v = new VirtualPrinter();
+		v.model = printer;
+		v.recheckMs = 200;
+		return v;
+	};
+
+	// The cover was open when last heard; it's closed now, so asking again says so.
+	const closed = virtual();
+	closed.status.coverOpen = true;
+	closed.status.paper = false;
+	const outcome = await printDocument(createDocument(), options({ connection: closed, confirm }));
+	assert.equal(outcome.result, "printed");
+	assert.deepEqual(asked, []);
+
+	// The printer only finds its labels a moment after it's asked: that's waited for.
+	const finding = virtual();
+	finding.simulate.paper = false;
+	finding.status.paper = false;
+	setTimeout(() => {
+		finding.simulate.paper = true;
+		finding.heard(Uint8Array.of(0x1a, 0x06, 0x89));
+	}, 50);
+	const found = await printDocument(createDocument(), options({ connection: finding, confirm }));
+	assert.equal(found.result, "printed");
+	assert.deepEqual(asked, []);
+
+	// Still out once asked: then it's said, after the wait.
+	const out = virtual();
+	out.simulate.paper = false;
+	out.status.paper = false;
+	const started = Date.now();
+	const declined = await printDocument(createDocument(), options({ connection: out, confirm }));
+	assert.equal(declined.result, "declined");
+	assert.match(asked[0], /out of labels/);
+	assert.ok(Date.now() - started >= 190, "it waited for the labels first");
 });
 
 test("a send that breaks off says which labels got out and where the batch stops", async () => {
