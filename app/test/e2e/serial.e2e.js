@@ -27,12 +27,15 @@ test("serial port: connect, status, and a print that decodes to the preview", as
 	const asked = await fake(page, "f.requestOptions");
 	assert.deepEqual(asked.allowedBluetoothServiceClassIds, ["00001101-0000-1000-8000-00805f9b34fb"]);
 	assert.equal((await fake(page, "f.openOptions")).baudRate, 115200);
-	// It's a D30, so only its 12 mm sizes are offered.
+	// It's a D30, so its sizes are offered: what Phomemo's app offers one.
 	const sizes = await page.$$eval("#labelPreset option", (o) => o.map((x) => x.textContent));
-	assert.ok(
-		sizes.every((t) => /× 12 mm|Cable|Continuous|Custom/.test(t)),
-		sizes.join(", "),
-	);
+	for (const size of [
+		"40 × 12 mm",
+		"Cable flag 109 × 12.5 mm",
+		"Fold-over 74 × 14 mm",
+		"50 × 15 mm",
+	])
+		assert.ok(sizes.includes(size), `${size} in ${sizes.join(", ")}`);
 
 	await page.click("#btnPrint");
 	await page.waitForFunction(() => window.fakeSerial.labels.length === 1);

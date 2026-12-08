@@ -49,12 +49,15 @@ test("a first visit starts on the Bluetooth printer, or the virtual one without 
 
 test("connect: picker filters for the D30, status arrives over notifications", async () => {
 	const page = await openWithFakeD30();
-	const sizes = () => page.$$eval("#labelPreset option", (o) => o.map((x) => x.textContent));
-	// Set up for an A30, which also takes 14 and 15 mm labels…
+	const feedDefault = () => page.$eval("#setFeedDefault", (s) => s.textContent);
+	// Set up for an A30, which feeds less after a continuous label…
 	await page.click(".advanced summary");
 	await page.select("#setPrinter", "a30");
+	assert.equal(await feedDefault(), "A30 default: 12");
 	assert.ok(
-		(await sizes()).some((t) => /× 14 mm/.test(t)),
+		(await page.$$eval("#labelPreset option", (o) => o.map((x) => x.textContent))).some((t) =>
+			/× 14 mm/.test(t),
+		),
 		"A30 sizes",
 	);
 	assert.match(await page.$eval("#setPrinter option[value=a30]", (o) => o.textContent), /untested/);
@@ -78,12 +81,9 @@ test("connect: picker filters for the D30, status arrives over notifications", a
 		await page.$eval("#printerChipBattery use", (u) => u.getAttribute("href")),
 		"icons/ui.svg#battery-full",
 	);
-	// …but the printer that connects names itself D30, which only takes 12 mm labels.
+	// …but the printer that connects names itself D30, so its settings take over.
 	assert.equal(await page.$eval("#setPrinter", (s) => s.value), "d30");
-	assert.ok(
-		(await sizes()).every((t) => /× 12 mm|Cable|Continuous|Custom/.test(t)),
-		(await sizes()).join(", "),
-	);
+	assert.equal(await feedDefault(), "D30 default: 23");
 	const opts = await fake(page, "f.requestOptions");
 	assert.deepEqual(opts.filters[0], { namePrefix: "D30" });
 	assert.ok(

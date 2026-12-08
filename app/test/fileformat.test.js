@@ -32,7 +32,7 @@ test("file carries format id, the app's repository and version", () => {
 	const raw = JSON.parse(serialize(doc));
 	assert.equal(raw.format, "labelmaker-label");
 	assert.equal(raw.app, REPO_URL);
-	assert.equal(raw.version, 1);
+	assert.equal(raw.version, 2);
 	assert.deepEqual(raw.editor.selectedIds, []);
 	// Only a note for people: a file without it, or naming somewhere else, opens the same.
 	for (const app of [undefined, "https://example.com/fork"]) {

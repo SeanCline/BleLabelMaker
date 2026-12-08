@@ -7,15 +7,19 @@ import { mapText, normalize } from "./text/richtext.js";
 /**
  * The document model, as saved in .label files (see DESIGN.md). Units are mm and pt.
  * @typedef {{widthMm: number, heightMm: number, continuous: boolean, autoLength?: boolean,
- *   cable?: Cable}} Label
+ *   fold?: boolean, tail?: Tail, endMarginMm?: number}} Label
  *   autoLength (continuous only, and only present when set): the length follows the content
- *   cable (pre-cut only, and only present when set): a cable flag label, see Cable
- * @typedef {{tailMm: number, tailHeightMm: number, tail: "left"|"right"}} Cable A flag label for
- *   a cable: a narrow tail at one end wraps round the cable, and the rest, the flag, folds in
- *   half so its two halves stick back to back. The half next to the tail is designed; the far
- *   half prints the same design turned half a turn about the flag's centre, as the vendor's own
- *   app does, so after the fold each side reads the same way up. tailHeightMm is the tail's
- *   height, centred on the label's.
+ *   fold (pre-cut only, and only present when set): the label, less any tail, folds in half so
+ *   its two halves stick back to back. One half is designed: the one next to the tail, or the
+ *   left one. The other prints the same design turned half a turn, as the vendor's own app
+ *   does, so after the fold each side reads the same way up.
+ *   tail (pre-cut only, and only present when set): see Tail. A cable flag has both.
+ *   endMarginMm (pre-cut only, and only present when set): how far in from each end of its
+ *   length things are meant to go, for a paper that wants more than MARGIN.x. It guides where
+ *   new things go and what snaps; nothing stops a design going past it.
+ * @typedef {{lengthMm: number, heightMm: number}} Tail A narrow tail at one end of the label,
+ *   to wrap round a cable. Nothing on it prints. lengthMm is signed for the end it's at:
+ *   negative at the left, positive at the right. heightMm is centred on the label's height.
  * @typedef {{id: string, x: number, y: number, w: number, h: number}} Rect
  * @typedef {Rect & {rotation: number}} Box rotation: degrees clockwise, 0 up to 360. The box
  *   is the element turned to the nearest quarter turn, which lays it across or along the label
@@ -108,47 +112,85 @@ export const FIRST_LINE_SCALES = [1, 1.5, 2];
 // contain: the whole picture, letterboxed; cover: fills the box, cropping what sticks out.
 export const IMAGE_FITS = ["contain", "cover", "stretch"];
 
-export const CABLE_TAILS = ["left", "right"];
+/** @typedef {"left"|"right"} TailEnd */
+/** @type {TailEnd[]} */
+export const TAIL_ENDS = ["left", "right"];
 
 /**
- * A cable label's parts along its length, in mm from its left edge: the tail, the half of the
- * flag that's designed (`face`), and the half that prints its copy. Null for other labels.
- * @param {{widthMm: number, cable?: Cable}} label
+ * Which end a label's tail is at, or null if it has none.
+ * @param {{tail?: Tail}} label
+ * @returns {TailEnd | null}
  */
-export const cableParts = (label) => {
-	const c = label.cable;
-	if (!c) return null;
-	const half = (label.widthMm - c.tailMm) / 2;
-	const left = c.tail === "left";
-	const flagX = left ? c.tailMm : 0;
+export const tailEnd = (label) => (!label.tail ? null : label.tail.lengthMm < 0 ? "left" : "right");
+
+/**
+ * A label as this version keeps it, from one saved before fold and tail were separate: then a
+ * `cable` label was always both, `{tailMm, tailHeightMm, tail: "left"|"right"}`. There was
+ * only one cable paper then, so it gets that paper's end margin too.
+ * @param {any} l
+ */
+export const upgradeLabel = (l) => {
+	if (l?.cable == null) return l;
+	const { cable, ...rest } = l;
 	return {
-		tail: { x: left ? 0 : label.widthMm - c.tailMm, w: c.tailMm },
-		face: { x: left ? flagX : flagX + half, w: half },
-		copy: { x: left ? flagX + half : flagX, w: half },
+		...rest,
+		fold: true,
+		tail: {
+			lengthMm: cable.tail === "left" ? -cable.tailMm : cable.tailMm,
+			heightMm: cable.tailHeightMm,
+		},
+		endMarginMm: 2,
 	};
 };
 
 /**
- * The document with its cable label's tail at the other end. What's on the face and the tail
- * moves with them, so the design reads the same.
- * @param {Doc} doc on a cable label
- * @param {"left"|"right"} tail
+ * A label's parts along its length, in mm from its left edge: its tail (or null); its flag,
+ * everything but the tail, which is what prints; the part that's designed (`face`), which on
+ * a folding label is one half of the flag; and the half that prints its copy (or null). Null
+ * for a label with neither a fold nor a tail.
+ * @param {{widthMm: number, fold?: boolean, tail?: Tail}} label
+ */
+export const labelParts = (label) => {
+	const end = tailEnd(label);
+	if (!end && !label.fold) return null;
+	const tailW = Math.abs(label.tail?.lengthMm ?? 0);
+	const flag = { x: end === "left" ? tailW : 0, w: label.widthMm - tailW };
+	const tail = end && { x: end === "left" ? 0 : flag.w, w: tailW };
+	if (!label.fold) return { tail, flag, face: flag, copy: null };
+	const half = flag.w / 2;
+	const leftHalf = { x: flag.x, w: half };
+	const rightHalf = { x: flag.x + half, w: half };
+	return end === "right"
+		? { tail, flag, face: rightHalf, copy: leftHalf }
+		: { tail, flag, face: leftHalf, copy: rightHalf };
+};
+
+/**
+ * The document with its label's tail at the other end. What's on the face and the tail moves
+ * with them, so the design reads the same.
+ * @param {Doc} doc on a label with a tail
+ * @param {TailEnd} end
  * @returns {Doc}
  */
-export const withCableTail = (doc, tail) => {
-	const label = { ...doc.label, cable: { ...doc.label.cable, tail } };
-	const was = cableParts(doc.label);
-	const now = cableParts(label);
+export const withTailAt = (doc, end) => {
+	const { tail } = doc.label;
+	const lengthMm = Math.abs(tail.lengthMm) * (end === "left" ? -1 : 1);
+	const label = { ...doc.label, tail: { ...tail, lengthMm } };
+	const was = labelParts(doc.label);
+	const now = labelParts(label);
 	const inTail = (e) => {
 		const cx = e.x + e.w / 2;
 		return cx >= was.tail.x && cx <= was.tail.x + was.tail.w;
 	};
+	// By the printable area rather than the face: an end margin wider than the fold's swaps
+	// sides with the tail, and what fills the area should still fill it.
+	const faceBy = printableArea(label).x - printableArea(doc.label).x;
 	return resizeLabel(
 		{
 			label: doc.label,
 			elements: doc.elements.map((e) => ({
 				...e,
-				x: round(e.x + (inTail(e) ? now.tail.x - was.tail.x : now.face.x - was.face.x), 3),
+				x: round(e.x + (inTail(e) ? now.tail.x - was.tail.x : faceBy), 3),
 			})),
 		},
 		label,
@@ -156,16 +198,23 @@ export const withCableTail = (doc, tail) => {
 };
 
 /**
- * Where things are meant to go: the label inside its unprintable edge, or on a cable label,
- * the half of the flag that's designed, kept clear of the fold by the same margin.
- * @param {{widthMm: number, heightMm: number, cable?: Cable}} label
+ * Where things are meant to go: the label inside its unprintable edge, or its paper's own end
+ * margin. With a tail, that's only the flag, and on a folding label, only the half that's
+ * designed, kept clear of the fold by MARGIN.x: the end margin is for where the printer may
+ * start or stop a little out, which the fold isn't.
+ * @param {{widthMm: number, heightMm: number, fold?: boolean, tail?: Tail,
+ *   endMarginMm?: number}} label
  */
 export const printableArea = (label) => {
-	const face = cableParts(label)?.face ?? { x: 0, w: label.widthMm };
+	const parts = labelParts(label);
+	const face = parts?.face ?? { x: 0, w: label.widthMm };
+	const end = label.endMarginMm ?? MARGIN.x;
+	const left = parts?.copy && parts.copy.x < face.x ? MARGIN.x : end;
+	const right = parts?.copy && parts.copy.x > face.x ? MARGIN.x : end;
 	return {
-		x: round(face.x + MARGIN.x),
+		x: round(face.x + left),
 		y: MARGIN.y,
-		w: round(face.w - MARGIN.x * 2),
+		w: round(face.w - left - right),
 		h: round(label.heightMm - MARGIN.y * 2),
 	};
 };

@@ -2,17 +2,32 @@
 import { dSeries } from "./driver.js";
 
 const label = (heightMm, widths) => widths.map((widthMm) => ({ widthMm, heightMm }));
-// The D-series label sizes. The D30 itself takes the 12 mm ones; which of the wider ones each
-// relative takes isn't known, so the A30 and P15 offer them all.
-// Phomemo's cable labels: a 74 mm flag and a 35 mm tail, as sold (12.5 mm × 74 mm + 35 mm). Which end of the roll the tail comes
-// out first isn't known, so the label panel lets it be swapped.
+// Phomemo's cable labels: a 74 mm flag and a 35 mm tail, as sold (12.5 mm × 74 mm + 35 mm).
+// The tail is 7 mm tall (measured on a scan). Which end of the roll the tail comes out first
+// isn't known, so the label panel lets it be swapped. Like Phomemo's app, things are kept 2 mm
+// from the flag's ends: a D30 has been seen to start a flag about 1.5 mm early.
 const CABLE = {
 	widthMm: 109,
 	heightMm: 12.5,
-	cable: { tailMm: 35, tailHeightMm: 6, tail: /** @type {"left"} */ ("left") },
+	fold: true,
+	tail: { lengthMm: -35, heightMm: 7 },
+	endMarginMm: 2,
 };
-const D_SERIES_12 = [...label(12, [40, 30, 50]), CABLE];
-const D_SERIES_ALL = [...D_SERIES_12, ...label(14, [25, 28, 30, 40, 50]), ...label(15, [30, 50])];
+// The same flag on 14 mm stock, with no tail ("白色无孔", white with no hole).
+const FOLD_OVER = { widthMm: 74, heightMm: 14, fold: true, endMarginMm: 2 };
+/**
+ * The sizes Phomemo's app offers a D30, asked for by its serial number (see
+ * reference/phomemo-api). Labels taller than the 12 mm head print centred on it. The first
+ * is the size a new label starts at.
+ */
+const D_SERIES = [
+	...label(12, [40, 22, 24, 30, 50]),
+	CABLE,
+	...label(13, [35]),
+	...label(14, [25, 28, 30, 40, 50, 60, 74]),
+	FOLD_OVER,
+	...label(15, [26, 30, 40, 50]),
+];
 
 /** @returns {import("../index.js").PrinterModel} */
 const model = (name, more = {}) => ({
@@ -28,8 +43,8 @@ const model = (name, more = {}) => ({
 	// Clears the tear bar after a continuous label (confirmed on a D30).
 	feedLines: 23,
 	feedAfter: "each",
-	presets: D_SERIES_12,
-	continuousHeightMm: 12,
+	presets: D_SERIES,
+	continuousHeightMm: 15,
 	tested: false,
 	...more,
 });
@@ -41,6 +56,6 @@ export const MODELS = [
 	// its name.
 	...["D10", "D20", "D30 Pro", "D30s", "D35", "Q30", "V30D"].map((name) => model(name)),
 	// The D30's print sequence with different continuous-paper feeds.
-	model("A30", { feedLines: 12, feedAfter: "last", presets: D_SERIES_ALL }),
-	model("P15", { feedLines: 0, presets: D_SERIES_ALL }),
+	model("A30", { feedLines: 12, feedAfter: "last" }),
+	model("P15", { feedLines: 0 }),
 ];

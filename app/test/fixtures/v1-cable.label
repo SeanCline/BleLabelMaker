@@ -1,0 +1,44 @@
+{
+	"format": "labelmaker-label",
+	"app": "https://github.com/SeanCline/BleLabelMaker",
+	"version": 1,
+	"label": {
+		"widthMm": 109,
+		"heightMm": 12.5,
+		"continuous": false,
+		"cable": {
+			"tailMm": 35,
+			"tailHeightMm": 6,
+			"tail": "right"
+		}
+	},
+	"elements": [
+		{
+			"id": "e1",
+			"type": "text",
+			"x": 38,
+			"y": 1.5,
+			"w": 35,
+			"h": 9.5,
+			"rotation": 0,
+			"text": "NAS port 3",
+			"fontFamily": "Inter",
+			"fontSizePt": 12,
+			"fontWeight": 400,
+			"italic": false,
+			"align": "left",
+			"vAlign": "middle",
+			"fit": true,
+			"invert": false,
+			"letterSpacingPt": 0,
+			"underline": false,
+			"outline": false,
+			"stacked": false,
+			"firstLineScale": 1,
+			"ditherEmoji": false
+		}
+	],
+	"editor": {
+		"selectedIds": ["e1"]
+	}
+}

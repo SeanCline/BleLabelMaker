@@ -2,6 +2,7 @@
 // for screen readers, and announcements.
 import { textOf } from "../text/richtext.js";
 import { summarise } from "../codes/qrcontent.js";
+import { tailEnd } from "../model.js";
 
 const SHAPE_NAMES = { rect: "Box", star: "Star", ellipse: "Circle", line: "Line" };
 const TYPE_NAMES = {
@@ -50,5 +51,10 @@ export const describeElement = (e) => {
 export const describeLabel = (doc) => {
 	const { widthMm, heightMm, continuous } = doc.label;
 	const parts = doc.elements.map(describeElement);
-	return `Label preview, ${widthMm} by ${heightMm} mm${continuous ? " continuous" : ""}${doc.label.cable ? ` cable flag, tail on the ${doc.label.cable.tail}, the flag's far half a copy of the near one` : ""}${parts.length ? `: ${parts.join("; ")}` : ", empty"}`;
+	const shape = [
+		doc.label.tail &&
+			`${doc.label.fold ? "cable flag" : "label"} with its tail on the ${tailEnd(doc.label)}`,
+		doc.label.fold && `the ${doc.label.tail ? "flag's " : ""}far half a copy of the near one`,
+	].filter(Boolean);
+	return `Label preview, ${widthMm} by ${heightMm} mm${continuous ? " continuous" : ""}${shape.length ? ` ${shape.join(", ")}` : ""}${parts.length ? `: ${parts.join("; ")}` : ", empty"}`;
 };

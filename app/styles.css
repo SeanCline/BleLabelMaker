@@ -746,43 +746,43 @@ button[data-prop][aria-pressed="true"],
 .paper canvas {
 	border-radius: inherit;
 }
-/* A cable label: the preview is cut to the label's outline (#cableClip, from stage.js), so
+/* A label with a tail: the preview is cut to the label's outline (#tailClip, from stage.js), so
    the stage shows either side of the narrow tail. The shadow follows the outline too, which
    a box-shadow can't, from the box round the preview. */
-.paper.cable {
+.paper.tailed {
 	border-radius: 0;
 	background: none;
 	box-shadow: none;
 	overflow: visible;
 }
-.paper.cable > .outline {
+.paper.tailed > .outline {
 	filter: drop-shadow(0 1px 2px rgb(0 0 0 / 0.12)) drop-shadow(0 4px 8px rgb(0 0 0 / 0.1));
 }
-.paper.cable canvas {
-	clip-path: url(#cableClip);
+.paper.tailed canvas {
+	clip-path: url(#tailClip);
 }
 svg.defs {
 	position: absolute;
 	width: 0;
 	height: 0;
 }
-.layer.cable > * {
+.layer.folding > * {
 	position: absolute;
 	pointer-events: none;
 }
-.layer.cable > .copy {
+.layer.folding > .copy {
 	/* The label is white in either theme, so a light tint whatever the page's colours. */
 	background: rgb(244 244 242 / 0.45);
 	display: flex;
 	align-items: flex-end;
 	justify-content: center;
 }
-.layer.cable > .copy > span {
+.layer.folding > .copy > span {
 	font-size: 11px;
 	color: #6b6b66;
 	padding-bottom: 1px;
 }
-.layer.cable > .fold {
+.layer.folding > .fold {
 	top: 0;
 	bottom: 0;
 	border-left: 1px dashed var(--muted);

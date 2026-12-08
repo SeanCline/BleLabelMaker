@@ -83,8 +83,9 @@ import { MODELS as PHOMEMO } from "./phomemo/models.js";
  * @property {number} feedLines dot lines fed after a continuous label, 0 for none; the
  *   default for the Advanced setting, which can override it
  * @property {"each"|"last"} [feedAfter] which continuous copies get that feed
- * @property {{widthMm: number, heightMm: number, cable?: import("../model.js").Cable}[]} presets
- *   pre-cut label sizes
+ * @property {{widthMm: number, heightMm: number, fold?: boolean,
+ *   tail?: import("../model.js").Tail, endMarginMm?: number}[]} presets pre-cut label sizes;
+ *   the first is where a new label starts
  * @property {number} continuousHeightMm height of its continuous rolls
  * @property {boolean} tested printed with this app on the real printer
  */

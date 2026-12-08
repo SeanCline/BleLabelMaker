@@ -54,10 +54,14 @@ const siteUrl = async () => `https://${(await readFile(new URL("CNAME", root), "
 /** The supported printers as a Markdown table, from the printer registry. */
 const printerTable = () => {
 	const rows = PRINTERS.map((p) => {
-		const plain = p.presets.filter((l) => !l.cable);
+		const plain = p.presets.filter((l) => !l.tail && !l.fold);
 		const widths = [...new Set(plain.map((l) => l.heightMm))].sort((a, b) => a - b);
-		const cable = p.presets.some((l) => l.cable) ? ", cable flags" : "";
-		const labels = `${widths.join(", ")} mm pre-cut${cable}; ${p.continuousHeightMm} mm continuous`;
+		const kinds = [
+			p.presets.some((l) => l.tail) && "cable flags",
+			p.presets.some((l) => l.fold && !l.tail) && "fold-over labels",
+		].filter(Boolean);
+		const extra = kinds.map((k) => `, ${k}`).join("");
+		const labels = `${widths.join(", ")} mm pre-cut${extra}; ${p.continuousHeightMm} mm continuous`;
 		const status = p.tested ? "Tested" : "Untested (should work)";
 		return `| ${p.vendor} ${p.name} | ${labels} | ${status} |`;
 	});

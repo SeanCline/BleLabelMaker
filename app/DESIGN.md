@@ -168,13 +168,13 @@ offers it. They're kept in local
 storage, not in the .label file, since one design is often printed with
 different lists.
 
-## .label file format (version 1)
+## .label file format (version 2)
 
 ```json
 {
 	"format": "labelmaker-label",
 	"app": "https://github.com/SeanCline/BleLabelMaker",
-	"version": 1,
+	"version": 2,
 	"label": { "widthMm": 40, "heightMm": 12, "continuous": false },
 	"elements": [
 		{
@@ -231,20 +231,42 @@ different lists.
   `render.js`). The editor applies it after each redraw, inside the undo step
   of the edit that caused it, and printing applies it per label, so batch rows
   can differ in length.
-- `label.cable` (pre-cut only, present only on a cable label) is
-  `{ tailMm, tailHeightMm, tail: "left"|"right" }`: a tail at one end that
-  wraps round the cable (`tailHeightMm` high, centred), and a flag, the rest,
-  that folds in half. The half next to the tail is designed: the printable area
-  is that half inside the margins, so new text fills it and templates go there.
-  `renderLabel` then copies it, dot for dot and turned half a turn, onto the far
-  half, over anything there, so after the fold both sides read the same way up.
-  This is what Phomemo's own app does: its templates carry
-  `cableInfo { tailLength, tailDirection, isMirror }`, and its editor gives
-  every element a copy turned 180° about the flag's centre. Moving the tail to
-  the other end (`withCableTail`) takes the face and the tail's contents with it.
-  A print sends only the flag (`cableFlag` in `render.js`), so nothing on the
-  tail prints: a D30 cancelled the whole label at once (`1A 0B B8`), and the
+- `label.fold` and `label.tail` (pre-cut only, each present only when set)
+  shape a label. They're independent: a cable flag has both, and a fold-over
+  label (Phomemo's 14 × 74 mm "no hole" stock) only folds.
+  - `tail` is `{ lengthMm, heightMm }`: a narrow tail at one end, to wrap round
+    a cable, `heightMm` high and centred. `lengthMm` is signed for its end:
+    negative at the left, positive at the right. A tail 0 long is none. The
+    rest of the label is the flag.
+  - `fold: true` folds the flag in half. The half next to the tail is
+    designed, or the left half with no tail. `renderLabel` copies it, dot for
+    dot and turned half a turn, onto the other half, over anything there, so
+    after the fold both sides read the same way up.
+  - The printable area is the part that's designed inside the margins, so new
+    text fills it and templates go there (`labelParts` in `model.js`).
+  - Phomemo's own app works the same way, but says it with more fields. Its
+    templates carry `hasTail`, a four-way `tailDirection` and `tailLength`,
+    plus `isMirror`, `layoutType`, `fold` and `middleOffset` for the halves.
+    Its editor gives every element a copy turned 180° about the flag's centre.
+  - Version 1 files had `label.cable` instead:
+    `{ tailMm, tailHeightMm, tail: "left"|"right" }`, always both a fold and a
+    tail. `parse()` turns it into `fold` and a signed `tail` (`upgradeLabel`),
+    with the cable paper's 2 mm `endMarginMm`, as it does for labels remembered
+    per printer.
+  - Moving the tail to the other end (`withTailAt`) takes the face and the
+    tail's contents with it.
+- A print sends only the flag (`printedColumns` in `render.js`), so nothing on
+  the tail prints: a D30 cancelled the whole label at once (`1A 0B B8`), and the
   guess being tested is that it takes the narrow tail for a gap.
+- `label.endMarginMm` (pre-cut only, present only when set) keeps the printable
+  area that far from each end of the length, instead of `MARGIN.x`. It's the
+  paper's, as Phomemo's app gives each paper its own `leftOffset` and
+  `rightOffset`: 2 mm on cable flags and fold-over labels. The fold keeps `MARGIN.x` each side, a 2 mm gap as in Phomemo's app
+  (`middleOffset`). A margin only guides: new things go inside it and things
+  snap to it, but a design can go past it, as in Phomemo's app. Phomemo's app
+  doesn't shift a print for where the printer starts it; the margin is there
+  to take up a start that's a little out (a D30 was seen to start a cable flag
+  about 1.5 mm early).
 - A text element's `text` is a string, or, when part of it is formatted, a
   list of runs: each a string in the box's own style, or a
   `[style, string]` pair whose style (`fontWeight`, `italic`, `underline`)
@@ -326,7 +348,9 @@ different lists.
   keep opening from here on. A change that older files can't simply leave out
   gets a new version and a migration in `parse()`, tested with a fixture
   file. Files from newer versions are refused with a message that says so,
-  rather than half-read.
+  rather than half-read. Version 2 replaced `label.cable` with `fold` and
+  `tail` (fixture: `test/fixtures/v1-cable.label`). An older app would have
+  dropped those silently and printed the tail.
 
 ## Printers and drivers
 

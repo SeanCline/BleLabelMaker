@@ -1,6 +1,14 @@
 // The label size (the chip in the label area): pre-cut sizes for the printer in use, a
 // continuous roll, or a custom size.
-import { LIMITS, CONTINUOUS_LENGTH_MM, resizeLabel, withCableTail, withLength } from "../model.js";
+import {
+	LIMITS,
+	CONTINUOUS_LENGTH_MM,
+	resizeLabel,
+	tailEnd,
+	upgradeLabel,
+	withLength,
+	withTailAt,
+} from "../model.js";
 import { labelDots, contentLengthMm } from "../render.js";
 import { storageKey } from "../app-info.js";
 import { $, el, loadJson, storeJson } from "./dom.js";
@@ -8,9 +16,13 @@ import { state, history, commit, amend, subscribe } from "./store.js";
 import { onDrawn, previewDocument } from "./canvas.js";
 import { currentPrinter, currentScale, onModelChange } from "./settings.js";
 
-// A cable label is its own kind of label, whichever end its tail is at.
-const presetKey = (l) => `${l.widthMm}x${l.heightMm}${l.cable ? "-cable" : ""}`;
-const presetName = (p) => `${p.cable ? "Cable flag " : ""}${p.widthMm} × ${p.heightMm} mm`;
+/** What kind of pre-cut label it is: a cable flag has a tail, and a fold-over label only folds. */
+const kindOf = (l) => (l.tail ? "cable" : l.fold ? "fold" : "precut");
+// Each kind is its own label, whichever end a tail is at.
+const presetKey = (l) =>
+	`${l.widthMm}x${l.heightMm}${{ cable: "-cable", fold: "-fold" }[kindOf(l)] ?? ""}`;
+const presetName = (p) =>
+	`${{ cable: "Cable flag ", fold: "Fold-over " }[kindOf(p)] ?? ""}${p.widthMm} × ${p.heightMm} mm`;
 // The sizes the printer being used takes; some models only take 12 mm labels, say.
 const visiblePresets = () => currentPrinter().presets;
 
@@ -18,6 +30,7 @@ const KIND_TITLES = {
 	precut: "Pre-cut labels: the printer stops at each gap",
 	cable:
 		"Cable flag: the tail wraps round the cable and the flag folds in half; you design one half and the other prints the same",
+	fold: "Fold-over label: it folds in half; you design one half and the other prints the same",
 	continuous: "Continuous tape: printed to length, then fed out to tear off",
 };
 
@@ -34,9 +47,7 @@ const renderPresetOptions = () => {
 		el(
 			"optgroup",
 			{ label: "Pre-cut labels", title: KIND_TITLES.precut },
-			...presets.map((p) =>
-				option(presetName(p), presetKey(p), KIND_TITLES[p.cable ? "cable" : "precut"]),
-			),
+			...presets.map((p) => option(presetName(p), presetKey(p), KIND_TITLES[kindOf(p)])),
 			option("Custom size…", "custom", KIND_TITLES.precut),
 		),
 		el(
@@ -65,9 +76,9 @@ const renderLabelBar = () => {
 	}
 	$("#customSize").hidden = sel.value !== "custom";
 	$("#continuousSize").hidden = sel.value !== "continuous";
-	$("#cableTail").hidden = !l.cable;
+	$("#cableTail").hidden = !l.tail;
 	for (const b of $("#cableTail").querySelectorAll("button"))
-		b.setAttribute("aria-pressed", String(b.dataset.tail === l.cable?.tail));
+		b.setAttribute("aria-pressed", String(b.dataset.tail === tailEnd(l)));
 	$("#labelAutoLength").setAttribute("aria-pressed", String(!!l.autoLength));
 	// The length follows the content, so there's nothing to type.
 	$("#labelLen").disabled = !!l.autoLength;
@@ -78,7 +89,7 @@ const renderLabelBar = () => {
 	]) {
 		if (document.activeElement !== $(id)) $(id).value = v;
 	}
-	sel.title = KIND_TITLES[l.continuous ? "continuous" : l.cable ? "cable" : "precut"];
+	sel.title = KIND_TITLES[l.continuous ? "continuous" : kindOf(l)];
 	const { width, height } = labelDots(l, currentScale());
 	$("#labelInfo").textContent = `${width} × ${height} dots`;
 	$("#labelChipText").textContent = l.continuous
@@ -94,18 +105,24 @@ const remember = (label) =>
 	storeJson(MEMORY_KEY, { ...remembered(), [currentPrinter().id]: label });
 
 /**
- * A label as stored: auto length only on a continuous roll, a tail only on a pre-cut label,
- * and each only when set.
+ * A label as stored: auto length only on a continuous roll, a fold, a tail and an end margin
+ * only on a pre-cut label, and each only when set. One remembered before fold and tail were
+ * separate is brought up to date.
  * @param {{widthMm: number, heightMm: number, continuous?: boolean, autoLength?: boolean,
- *   cable?: import("../model.js").Cable}} l
+ *   fold?: boolean, tail?: import("../model.js").Tail, endMarginMm?: number}} l
  */
-const labelOf = ({ widthMm, heightMm, continuous, autoLength, cable }) => ({
-	widthMm,
-	heightMm,
-	continuous: continuous === true,
-	...(continuous === true && autoLength === true ? { autoLength: true } : {}),
-	...(continuous !== true && cable ? { cable: { ...cable } } : {}),
-});
+const labelOf = (l) => {
+	const { widthMm, heightMm, continuous, autoLength, fold, tail, endMarginMm } = upgradeLabel(l);
+	return {
+		widthMm,
+		heightMm,
+		continuous: continuous === true,
+		...(continuous === true && autoLength === true ? { autoLength: true } : {}),
+		...(continuous !== true && fold === true ? { fold: true } : {}),
+		...(continuous !== true && tail ? { tail: { ...tail } } : {}),
+		...(continuous !== true && endMarginMm != null ? { endMarginMm } : {}),
+	};
+};
 
 // Each model remembers the label last used on it.
 onModelChange((model) => {
@@ -155,20 +172,26 @@ $("#labelPreset").addEventListener("change", (ev) => {
 	}
 	const preset = visiblePresets().find((p) => presetKey(p) === v);
 	if (!preset) return;
-	// Swapping between cable labels keeps the end the tail was set to.
-	const tail = state.doc.label.cable?.tail;
+	// Swapping between labels with tails keeps the end the tail was set to.
+	const end = tailEnd(state.doc.label);
+	const length = Math.abs(preset.tail?.lengthMm ?? 0);
 	setLabel({
 		...preset,
 		continuous: false,
-		...(preset.cable && tail ? { cable: { ...preset.cable, tail } } : {}),
+		...(preset.tail && end
+			? { tail: { ...preset.tail, lengthMm: end === "left" ? -length : length } }
+			: {}),
 	});
 	history.seal();
 });
 for (const b of $("#cableTail").querySelectorAll("button")) {
 	b.addEventListener("click", () => {
 		const l = state.doc.label;
-		if (!l.cable || l.cable.tail === b.dataset.tail) return;
-		const doc = withCableTail(state.doc, /** @type {"left"|"right"} */ (b.dataset.tail));
+		if (!l.tail || tailEnd(l) === b.dataset.tail) return;
+		const doc = withTailAt(
+			state.doc,
+			/** @type {import("../model.js").TailEnd} */ (b.dataset.tail),
+		);
 		remember(labelOf(doc.label));
 		commit(doc, { group: "label-size" });
 		history.seal();

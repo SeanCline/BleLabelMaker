@@ -10,8 +10,8 @@ import {
 	QR_LEVELS,
 	normalAngle,
 	SHAPE_SIDES,
-	CABLE_TAILS,
 	SHAPES,
+	upgradeLabel,
 	VALIGN,
 	WEIGHTS,
 	createText,
@@ -30,7 +30,8 @@ import { SYMBOLOGIES } from "./codes/barcode.js";
 const SYMBOLOGY_NAMES = Object.keys(SYMBOLOGIES);
 
 const FORMAT_ID = `${STORAGE_ID}-label`;
-export const CURRENT_VERSION = 1;
+// 2: a cable label's `cable` became `fold` and a signed `tail`.
+export const CURRENT_VERSION = 2;
 export const FILE_EXTENSION = ".label";
 
 export class LabelFileError extends Error {}
@@ -75,13 +76,13 @@ export const parse = (text) => {
 	if (!Number.isInteger(raw.version) || raw.version < 1) {
 		throw new LabelFileError("The label file has no valid version number.");
 	}
-	// Files from older versions get migrated here, one step per version, once there are any.
 	if (raw.version > CURRENT_VERSION) {
 		throw new LabelFileError(
 			`This label was saved by a newer version of the app (file v${raw.version}, app supports v${CURRENT_VERSION}).`,
 		);
 	}
-	const label = checkLabel(raw.label);
+	// Files from older versions are migrated here, one step per version.
+	const label = checkLabel(raw.version < 2 ? upgradeLabel(raw.label) : raw.label);
 	const elements = checkElements(raw.elements);
 	const ids = new Set(elements.map((e) => e.id));
 
@@ -138,22 +139,24 @@ const checkLabel = (l) => {
 		continuous: bool(l.continuous ?? false, "continuous label"),
 		// Only present when on, and only on continuous rolls.
 		...(l.continuous && bool(l.autoLength ?? false, "auto length") ? { autoLength: true } : {}),
-		// Only on pre-cut labels: a roll has no tail.
-		...(l.cable != null && !l.continuous
-			? { cable: checkCable(l.cable, l.widthMm, l.heightMm) }
+		// Only on pre-cut labels: a roll neither folds nor has a tail.
+		...(!l.continuous && bool(l.fold ?? false, "fold") ? { fold: true } : {}),
+		...(l.tail != null && !l.continuous ? checkTail(l.tail, l.widthMm, l.heightMm) : {}),
+		...(l.endMarginMm != null && !l.continuous
+			? { endMarginMm: num(l.endMarginMm, "end margin", [0, 10]) }
 			: {}),
 	};
 };
 
-const checkCable = (c, widthMm, heightMm) => {
-	if (!isObject(c)) throw new LabelFileError("The cable label's tail is missing.");
-	// The flag's two halves need room for a margin each side.
-	const tailMm = num(c.tailMm, "cable tail length", [1, widthMm - 10]);
-	return {
-		tailMm,
-		tailHeightMm: num(c.tailHeightMm, "cable tail height", [1, heightMm]),
-		tail: oneOf(c.tail, CABLE_TAILS, "cable tail end"),
-	};
+/** @returns {{tail?: import("./model.js").Tail}} nothing for a tail 0 long, which is none */
+const checkTail = (t, widthMm, heightMm) => {
+	if (!isObject(t)) throw new LabelFileError("The label's tail is missing.");
+	// What's left of the label needs room for a margin each side.
+	const most = widthMm - 10;
+	const lengthMm = num(t.lengthMm, "tail length", [-most, most]);
+	if (lengthMm === 0) return {};
+	if (Math.abs(lengthMm) < 1) throw new LabelFileError("The tail is too short to be one.");
+	return { tail: { lengthMm, heightMm: num(t.heightMm, "tail height", [1, heightMm]) } };
 };
 
 /**

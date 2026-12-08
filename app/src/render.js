@@ -2,10 +2,10 @@ import { dotScale } from "./units.js";
 import {
 	LIMITS,
 	MARGIN,
-	cableParts,
 	footprint,
 	quarterOf,
 	textFillsLabel,
+	tailEnd,
 	tiltOf,
 	withLength,
 } from "./model.js";
@@ -186,38 +186,47 @@ export const renderLabel = async (doc, canvas, { dots = dotScale() } = {}) => {
 
 	const image = ctx.getImageData(0, 0, width, height);
 	threshold(image);
-	const halves = cableHalves(doc.label, dots);
+	const halves = foldHalves(doc.label, dots);
 	if (halves) copyTurned(image, halves);
 	ctx.putImageData(image, 0, 0);
 	return { fittedSizes, warnings, notes };
 };
 
+/** A label's tail's length in dots, 0 for none. */
+const tailDots = (label, dots) => Math.round(dots.mm(Math.abs(label.tail?.lengthMm ?? 0)));
+
 /**
- * A cable label's two flag halves in dots: the designed one and the one that copies it. Both
+ * A folding label's two halves in dots: the designed one and the one that copies it. Both
  * are the same whole number of dots wide, so the copy is exact; an odd dot left over goes
- * to the end of the flag away from the tail.
+ * to the end of the flag away from the tail (the right end, with no tail). Null for a label
+ * that doesn't fold.
  * @param {import("./model.js").Label} label
  * @param {import("./units.js").DotScale} [dots]
  */
-export const cableHalves = (label, dots = dotScale()) => {
-	if (!cableParts(label)) return null;
+export const foldHalves = (label, dots = dotScale()) => {
+	if (!label.fold || label.continuous) return null;
 	const { width } = labelDots(label, dots);
-	const tail = Math.round(dots.mm(label.cable.tailMm));
+	const tail = tailDots(label, dots);
 	const half = Math.floor((width - tail) / 2);
-	return label.cable.tail === "left"
-		? { w: half, face: tail, copy: tail + half }
-		: { w: half, face: width - tail - half, copy: width - tail - 2 * half };
+	return tailEnd(label) === "right"
+		? { w: half, face: width - tail - half, copy: width - tail - 2 * half }
+		: { w: half, face: tail, copy: tail + half };
 };
 
 /**
- * The columns of a cable label's flag, both halves, in dots: what's printed. Null for other
- * labels.
+ * The columns that print, in dots: a label with a tail prints only its flag (on a folding
+ * label, both halves). Null when the whole label prints.
  * @param {import("./model.js").Label} label
  * @param {import("./units.js").DotScale} [dots]
  */
-export const cableFlag = (label, dots = dotScale()) => {
-	const halves = cableHalves(label, dots);
-	return halves && { x: Math.min(halves.face, halves.copy), w: 2 * halves.w };
+export const printedColumns = (label, dots = dotScale()) => {
+	const end = label.continuous ? null : tailEnd(label);
+	if (!end) return null;
+	const halves = foldHalves(label, dots);
+	if (halves) return { x: Math.min(halves.face, halves.copy), w: 2 * halves.w };
+	const { width } = labelDots(label, dots);
+	const tail = tailDots(label, dots);
+	return { x: end === "left" ? tail : 0, w: width - tail };
 };
 
 // Turned half a turn rather than mirrored: folded back to back, the copy then reads the same

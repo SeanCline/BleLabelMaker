@@ -10,6 +10,7 @@ import {
 	printVirtual,
 	choose,
 	chosen,
+	dragBy,
 } from "./harness.js";
 import { installFakeBluetooth } from "./fake-bluetooth.js";
 
@@ -97,7 +98,7 @@ test("pre-cut labels stop at the gap; a continuous roll feeds and has a free len
 	await clickInMenu(page, "#labelAutoLength");
 	await typeInto(page, "#labelLen", "85");
 	const { label } = (await appState(page)).doc;
-	assert.deepEqual(label, { widthMm: 85, heightMm: 12, continuous: true });
+	assert.deepEqual(label, { widthMm: 85, heightMm: 15, continuous: true });
 	assert.ok(await page.$("#paper.continuous"), "square corners");
 	await printVirtual(page);
 	const hint = await page.$eval("#tape .printed .hint", (e) => e.textContent);
@@ -114,9 +115,10 @@ test("a cable label prints its design twice, the copy turned, and its tail can b
 	const page = await env.open();
 	await page.select("#labelPreset", "109x12.5-cable");
 	const { label, elements } = (await appState(page)).doc;
-	assert.deepEqual(label.cable, { tailMm: 35, tailHeightMm: 6, tail: "left" });
-	assert.equal(elements[0].x, 36, "the text fills the half next to the tail");
-	assert.ok(await page.$("#paper.cable .layer.cable .copy"), "the copied half is marked");
+	assert.equal(label.fold, true);
+	assert.deepEqual(label.tail, { lengthMm: -35, heightMm: 7 });
+	assert.equal(elements[0].x, 37, "the text fills the half next to the tail, 2 mm from its end");
+	assert.ok(await page.$("#paper.tailed .layer.folding .copy"), "the copied half is marked");
 	assert.equal(await page.$eval("#cableTail", (e) => e.hidden), false);
 	assert.match(await page.$eval("#labelChipText", (e) => e.textContent), /Cable flag 109 × 12\.5/);
 
@@ -146,8 +148,23 @@ test("a cable label prints its design twice, the copy turned, and its tail can b
 
 	await clickInMenu(page, '#cableTail [data-tail="right"]');
 	const after = (await appState(page)).doc;
-	assert.equal(after.label.cable.tail, "right");
+	assert.deepEqual(after.label.tail, { lengthMm: 35, heightMm: 7 });
 	assert.equal(after.elements[0].x, 38, "the design moved with the face");
+
+	// The paper's 2 mm end margin only guides: a box can go past it, to the flag's last 2 mm.
+	const pxPerMm = (await (await page.$("#paper")).boundingBox()).width / 109;
+	await dragBy(page, ".box", 1.5 * pxPerMm, 0, { alt: true });
+	const dragged = (await appState(page)).doc.elements[0];
+	assert.ok(dragged.x + dragged.w > 72.2, `past the margin at 72: ${dragged.x} + ${dragged.w}`);
+
+	// A fold-over label folds but has no tail: the copy is marked, the outline isn't cut.
+	await page.select("#labelPreset", "74x14-fold");
+	const fold = (await appState(page)).doc.label;
+	assert.equal(fold.fold, true);
+	assert.equal(fold.tail, undefined);
+	assert.ok(await page.$("#paper:not(.tailed) .layer.folding .copy"));
+	assert.equal(await page.$eval("#cableTail", (e) => e.hidden), true);
+	assert.match(await page.$eval("#labelChipText", (e) => e.textContent), /Fold-over 74 × 14/);
 	assert.deepEqual(page.errors, []);
 });
 
@@ -302,6 +319,6 @@ test("the label size chip says what's loaded", async () => {
 	const chip = () => page.$eval("#labelChipText", (c) => c.textContent);
 	assert.equal(await chip(), "40 × 12 mm");
 	await page.select("#labelPreset", "continuous");
-	assert.equal(await chip(), "12 mm roll, auto length");
+	assert.equal(await chip(), "15 mm roll, auto length");
 	assert.deepEqual(page.errors, []);
 });

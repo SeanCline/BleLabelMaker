@@ -3,18 +3,20 @@
  * printable margins, and other elements. Pure functions so the maths is unit-testable.
  */
 import { round } from "./units.js";
+import { labelParts } from "./model.js";
 
 // Results are rounded to 1 µm so float noise (10.299999…) never reaches the document.
 const r3 = (v) => round(v, 3);
 
 /** Lines worth snapping to, in mm. */
 export const snapTargets = (label, area, others) => {
+	const face = labelParts(label)?.face ?? { x: 0, w: label.widthMm };
 	const xs = [
 		{ pos: 0, kind: "edge" },
 		{ pos: label.widthMm, kind: "edge" },
-		// The printable area's centre, which is the label's, except on a cable label, where
-		// it's the middle of the half being designed.
-		{ pos: round(area.x + area.w / 2, 3), kind: "center" },
+		// The label's centre, except on a label with a fold or a tail, where it's the middle of
+		// the part being designed. Not the printable area's: its margins needn't match.
+		{ pos: round(face.x + face.w / 2, 3), kind: "center" },
 		{ pos: area.x, kind: "margin" },
 		{ pos: area.x + area.w, kind: "margin" },
 	];
