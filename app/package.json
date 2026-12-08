@@ -25,13 +25,13 @@
 		"@types/node": "26.6.6",
 		"@types/web-bluetooth": "0.0.22",
 		"@zxing/library": "0.23.0",
-		"axe-core": "4.14.0",
+		"axe-core": "4.14.1",
 		"c8": "12.0.0",
-		"eslint": "10.13.0",
-		"globals": "17.13.0",
-		"lucide-static": "1.65.0",
-		"prettier": "3.9.10",
-		"puppeteer-core": "25.16.0",
+		"eslint": "10.15.0",
+		"globals": "17.14.0",
+		"lucide-static": "1.79.0",
+		"prettier": "3.10.1",
+		"puppeteer-core": "25.18.1",
 		"typescript": "7.0.2"
 	}
 }
